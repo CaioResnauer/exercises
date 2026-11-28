@@ -269,7 +269,8 @@
     p.querySelector("[data-reveal]").addEventListener("click", ev => {
       reveal.hidden = false;
       ev.currentTarget.disabled = true;
-      ev.currentTarget.textContent = "Saída revelada";
+      /* "Pare e confira" e "Relembrando" usam o mesmo bloco: o botão diz o que foi revelado. */
+      ev.currentTarget.textContent = ev.currentTarget.dataset.revealedLabel || "Saída revelada";
     });
   });
 
