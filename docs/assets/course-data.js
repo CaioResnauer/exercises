@@ -138,14 +138,34 @@ window.COURSE = {
 
     /* ---------- trilha extra: dados em escala ---------- */
     {
-      id: "D01", track: "escala", title: "pandas em arquivo grande",
-      slug: "lessons/data-at-scale/d01-pandas-em-arquivo-grande.html",
+      id: "D01", track: "escala", title: "Do disco para a memória",
+      slug: "lessons/data-at-scale/d01-do-disco-para-a-memoria.html",
+      acts: 11, published: true, delivery: "pending"
+    },
+    {
+      id: "D02", track: "escala", title: "Ler menos e escolher tipos",
+      slug: "lessons/data-at-scale/d02-ler-menos-e-escolher-tipos.html",
       acts: 12, published: true, delivery: "pending"
     },
     {
-      id: "D02", track: "escala", title: "O mesmo em Polars",
-      slug: "lessons/data-at-scale/d02-o-mesmo-em-polars.html",
+      id: "D03", track: "escala", title: "Agregar: groupby, agg e transform",
+      slug: "lessons/data-at-scale/d03-agregar.html",
+      acts: 14, published: true, delivery: "pending"
+    },
+    {
+      id: "D04", track: "escala", title: "Juntar sem perder nem duplicar linhas",
+      slug: "lessons/data-at-scale/d04-juntar-sem-perder-linhas.html",
       acts: 13, published: true, delivery: "pending"
+    },
+    {
+      id: "D05", track: "escala", title: "Polars: expressões e join",
+      slug: "lessons/data-at-scale/d05-polars-expressoes-e-join.html",
+      acts: 13, published: true, delivery: "pending"
+    },
+    {
+      id: "D06", track: "escala", title: "Polars lazy: o plano antes da execução",
+      slug: "lessons/data-at-scale/d06-polars-lazy.html",
+      acts: 14, published: true, delivery: "pending"
     }
   ],
 

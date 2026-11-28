@@ -242,6 +242,40 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 .predict-actions{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
 .predict .hint{font-size:13px;color:var(--ink-3)}
 
+/* ============================ figuras (diagramas SVG) ============================ */
+/* Um diagrama por <figure class="figure">, com o <svg> inline e uma <figcaption>.
+   O SVG usa viewBox e escala com a coluna; abaixo de 560px de largura ele rola
+   dentro da figura, como um bloco de codigo, em vez de encolher o texto.
+   As cores vem das classes .fig-* abaixo, nunca de hex no proprio SVG. */
+.figure{margin:26px 0 0;border:1px solid var(--line);border-radius:8px;background:var(--ground-2);padding:18px 18px 14px;overflow-x:auto}
+.figure svg{display:block;width:100%;height:auto;min-width:560px}
+.figure figcaption{margin-top:12px;font-size:13.5px;line-height:1.6;color:var(--ink-2)}
+.fig-box{fill:var(--panel);stroke:var(--line);stroke-width:1}
+.fig-box-hl{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1}
+.fig-box-warn{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1}
+.fig-box-bad{fill:var(--danger-soft);stroke:var(--danger);stroke-width:1}
+.fig-box-ok{fill:rgba(70,201,139,.10);stroke:var(--ok);stroke-width:1}
+.fig-t{fill:var(--ink);font-family:var(--mono);font-size:13px}
+.fig-t.sm{font-size:11px}
+.fig-t.lg{font-family:var(--ui);font-size:15px}
+.fig-t.mut{fill:var(--ink-3)}
+.fig-t.dim{fill:var(--ink-2)}
+.fig-t.acc{fill:var(--accent-ink)}
+.fig-t.bad{fill:var(--danger)}
+.fig-t.ok{fill:var(--ok)}
+.fig-t.warn{fill:var(--warn)}
+.fig-line{stroke:var(--ink-3);stroke-width:1.2;fill:none}
+.fig-line.acc{stroke:var(--accent)}
+.fig-line.bad{stroke:var(--danger)}
+.fig-head{fill:var(--ink-3)}
+.fig-acc{fill:var(--accent)}
+.fig-bad{fill:var(--danger)}
+
+/* "Em uma frase": o fechamento de cada atividade de conteudo. */
+.takeaway{margin-top:30px;padding:16px 0 2px;border-top:1px solid var(--line)}
+.takeaway-title{font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ok);margin-bottom:10px}
+.takeaway p{margin:0;font-size:16.5px;line-height:1.6;color:#F1F3F6}
+
 /* ============================ trace stepper ============================ */
 .trace{margin-top:26px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--ground-2)}
 .trace-head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
@@ -256,7 +290,8 @@ td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:righ
 .trace-state{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
 .tstate-row{display:flex;flex-direction:column;gap:5px}
 .tstate-k{font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
-.tstate-v{font:400 13.5px/1.5 var(--mono);color:#EAF0FF;word-break:break-word}
+/* pre-line: a trace step can list several outputs separated by \n (lessons 04 and D04). */
+.tstate-v{font:400 13.5px/1.5 var(--mono);color:#EAF0FF;word-break:break-word;white-space:pre-line}
 .tstate-v.acc{color:var(--accent-ink)}
 .tstate-v.stop{color:var(--danger)}
 .trace-note{padding:13px 20px;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink-2);background:var(--panel);min-height:46px}

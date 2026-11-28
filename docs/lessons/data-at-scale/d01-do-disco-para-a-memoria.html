@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Do disco para a memória</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D01" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="4">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D01 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">04 min &middot; trilha extra &middot; pré-requisito: pandas do dia a dia</div>
+  <div class="prose">
+    <p class="lead">Alguém te manda um arquivo de 50 MB com um mês de corridas de táxi e pergunta: "dá para analisar isso no seu notebook?". Parece uma pergunta de sim ou não. Não é. A resposta depende de como esses dados estão guardados no disco e de como eles ficam depois que chegam à memória.</p>
+
+    <p>Esta aula trata só disso: o caminho do arquivo até a memória. Ainda não vamos agrupar, juntar tabelas nem otimizar nada. A ideia é construir uma base firme, porque todo o resto da trilha (escolher tipos, Polars, modo lazy, Spark, Athena) se apoia nela.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>explicar por que um arquivo Parquet de 50 MB vira um DataFrame de mais de 400 MB;</li>
+      <li>calcular de cabeça quanto uma coluna ocupa na memória, sabendo só o tipo dela e o número de linhas;</li>
+      <li>medir a memória de um script do jeito certo, e saber por que o <code>tracemalloc</code> não serve aqui;</li>
+      <li>responder em inglês a pergunta "how much memory will this file use?".</li>
+    </ul>
+
+    <h2>Como a trilha está organizada</h2>
+    <p>São seis aulas, cada uma pensada para um bloco de estudo longo, de 1 h a 1 h 30. Elas usam sempre os mesmos dados, então cada aula reaproveita o que você viu na anterior:</p>
+    <ol>
+      <li><strong>D01 · Do disco para a memória</strong> (esta aula): como os dados ficam guardados e como medir o que ocupam.</li>
+      <li><strong>D02 · Ler menos e escolher tipos</strong>: como gastar menos memória sem perder informação.</li>
+      <li><strong>D03 · Agregar</strong>: <code>groupby</code>, <code>agg</code> e <code>transform</code>.</li>
+      <li><strong>D04 · Juntar sem perder nem duplicar linhas</strong>: <code>merge</code> e as armadilhas dele.</li>
+      <li><strong>D05 · Polars: expressões e join</strong>: os mesmos exercícios, em outra biblioteca.</li>
+      <li><strong>D06 · Polars lazy</strong>: montar um plano antes de executar, a ideia central do Spark.</li>
+    </ol>
+
+    <h2>Como cada aula funciona</h2>
+    <p>As aulas desta trilha seguem sempre a mesma rotina. Saber a rotina ajuda a não se perder:</p>
+    <ul>
+      <li><strong>Palavras novas</strong>: logo no começo, um glossário curto. Você não precisa decorar. Basta ler uma vez e voltar quando um termo aparecer;</li>
+      <li><strong>Exemplo pequeno primeiro</strong>: cada ideia aparece antes num exemplo que cabe inteiro na tela. Só depois ela vai para o arquivo de 3 milhões de linhas;</li>
+      <li><strong>Em uma frase</strong>: o fechamento de cada atividade de conteúdo. Se você só lembrar dessas frases, já lembra do essencial;</li>
+      <li><strong>Pare e confira</strong>: perguntas rápidas, com a resposta escondida. Tente responder antes de revelar. Responder de memória é o que fixa o conteúdo, e reler não tem o mesmo efeito;</li>
+      <li><strong>Erro comum</strong>: uma ideia errada que muita gente tem, seguida do motivo de ela estar errada;</li>
+      <li><strong>Exercícios em degraus</strong>: o primeiro pede para modificar um exemplo da aula, o segundo traz um roteiro de passos e o último você faz sozinho.</li>
+    </ul>
+
+    <div class="callout tip">
+      <div class="callout-title">Ritmo</div>
+      <p>Esta aula tem bastante leitura de propósito. Leia devagar, rode os exemplos no seu terminal enquanto lê, e não pule as perguntas. Se um parágrafo não fez sentido, volte um parágrafo antes de seguir.</p>
+    </div>
+
+    <p><strong>Tempo estimado:</strong> 7 min de preparação, cerca de 1 h de leitura e 25 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale01.py</code>.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D01 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Estas são as palavras que aparecem nesta aula. Algumas você já conhece de nome. O que importa aqui é o sentido exato de cada uma, porque é nele que estão os detalhes.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Disco</strong></td><td>Onde o arquivo fica guardado quando nada está rodando. É grande e lento.</td><td>O arquivo <code>.parquet</code> de 50 MB na pasta <code>data/</code>.</td></tr>
+          <tr><td><strong>Memória</strong> (RAM)</td><td>Onde os dados ficam enquanto um programa trabalha com eles. É rápida e bem menor que o disco.</td><td>O DataFrame depois do <code>read_parquet</code>.</td></tr>
+          <tr><td><strong>Byte</strong></td><td>A unidade de tamanho. 1 MB é 1 milhão de bytes.</td><td>Um número decimal comum ocupa 8 bytes na memória.</td></tr>
+          <tr><td><strong>Parquet</strong></td><td>Um formato de arquivo para tabelas que guarda cada coluna separada e comprimida.</td><td><code>yellow_tripdata_2024-01.parquet</code>.</td></tr>
+          <tr><td><strong>Formato colunar</strong></td><td>Jeito de guardar uma tabela coluna por coluna, e não linha por linha.</td><td>Parquet é colunar. CSV é por linha.</td></tr>
+          <tr><td><strong>Compressão</strong></td><td>Técnicas para guardar os mesmos dados em menos bytes, aproveitando repetições.</td><td>A coluna de forma de pagamento: 23,7 MB na memória, 0,4 MB no disco.</td></tr>
+          <tr><td><strong>dtype</strong></td><td>O tipo de uma coluna no pandas. Decide quantos bytes cada valor ocupa.</td><td><code>float64</code> usa 8 bytes por valor; <code>int16</code> usa 2.</td></tr>
+          <tr><td><strong>Processo</strong></td><td>Um programa em execução. Cada <code>python scale01.py</code> que você roda é um processo novo.</td><td>Medir a memória "do processo".</td></tr>
+          <tr><td><strong>Pico de memória</strong></td><td>O maior uso de memória que um processo atingiu desde que começou.</td><td>1.077 MB durante a leitura do arquivo inteiro.</td></tr>
+          <tr><td><strong>Arrow</strong></td><td>Uma biblioteca em C++ que guarda tabelas na memória. O pandas a usa para ler Parquet.</td><td>Os 418 MB do DataFrame moram na memória do Arrow.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Não precisa decorar a tabela. Cada palavra volta a ser explicada, com calma, quando aparecer pela primeira vez no texto.</p>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="lab" data-title="Preparar o ambiente e os dados" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-lab">Mão na massa</span><span class="dot"></span><span>Aula D01 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Preparar o ambiente e os dados</h1>
+  <div class="act-meta">07 min &middot; no WSL, na raiz do repositório</div>
+  <div class="prose">
+    <p class="lead">Esta é a primeira trilha do Fluxo que usa bibliotecas de fora do Python, como o pandas. Antes de começar, você vai montar um ambiente só para ela, com versões fixas. Assim, os números que aparecem nesta página vão bater com os seus.</p>
+
+    <p>Primeiro, todos os comandos de uma vez. Depois, cada passo explicado.</p>
+
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>bash</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-bash">mkdir -p exercises/data-at-scale/data
+cd exercises/data-at-scale
+
+python3.12 -m venv .venv
+source .venv/bin/activate
+
+cat &gt; requirements.txt &lt;&lt;'EOF'
+pandas==3.1.1
+pyarrow==26.0.1
+polars==2.2.0
+EOF
+pip install -r requirements.txt
+
+printf 'data/\n.venv/\n' &gt; .gitignore
+
+curl -L -o data/yellow_tripdata_2024-01.parquet \
+  https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2024-01.parquet
+curl -L -o data/taxi_zone_lookup.csv \
+  https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv</code></pre>
+</div>
+
+    <h3>Passo 1 · criar a pasta da trilha</h3>
+    <p>O <code>mkdir -p</code> cria <code>exercises/data-at-scale/</code> e, dentro dela, <code>data/</code>. Os seis arquivos de exercício desta trilha (<code>scale01.py</code> a <code>scale06.py</code>) vão morar aqui.</p>
+
+    <h3>Passo 2 · criar e ativar o ambiente virtual</h3>
+    <p>O <code>python3.12 -m venv .venv</code> cria uma instalação do Python só desta pasta. O que você instalar com o ambiente ativo fica dentro de <code>.venv/</code> e não mistura com o resto do sistema. O <code>source .venv/bin/activate</code> liga o ambiente no terminal atual. Você vai repetir só essa linha nas próximas aulas, sempre que abrir um terminal novo.</p>
+
+    <h3>Passo 3 · fixar as versões</h3>
+    <p>O <code>requirements.txt</code> lista as bibliotecas com a versão exata (<code>==</code>). Sem isso, o <code>pip</code> instala a versão mais nova do dia, e um detalhe de comportamento pode mudar entre versões. Com as versões fixas, quem clonar o repositório daqui a um ano instala exatamente o mesmo ambiente. O <code>polars</code> já entra agora para a D05 não começar com instalação.</p>
+
+    <h3>Passo 4 · deixar dados e ambiente fora do Git</h3>
+    <p>O <code>.gitignore</code> diz ao Git para ignorar <code>data/</code> e <code>.venv/</code>. Os dados são públicos e têm 50 MB, e o ambiente tem centenas de arquivos que qualquer um recria com o <code>pip install</code>. No repositório só entra o que você escreveu.</p>
+
+    <h3>Passo 5 · baixar os dados</h3>
+    <p>Dois arquivos da comissão de táxis de Nova York (a TLC):</p>
+    <ul>
+      <li><code>yellow_tripdata_2024-01.parquet</code>: todas as corridas de táxi amarelo de janeiro de 2024, uma linha por corrida;</li>
+      <li><code>taxi_zone_lookup.csv</code>: a tabela que traduz o número de uma zona (como 132) no nome dela (JFK Airport). Ela aparece a partir da D04.</li>
+    </ul>
+    <p>Se você já baixou os dois pelo navegador, basta copiá-los para <code>data/</code>.</p>
+
+    <h3>Passo 6 · conferir que é o mesmo arquivo</h3>
+    <p>O Parquet guarda, no fim do arquivo, um resumo chamado <strong>metadados</strong>: quantas linhas existem, quais são as colunas e onde cada pedaço está. Ler os metadados é instantâneo, porque nenhum dado é lido. Use isso para conferir que você tem o mesmo arquivo desta página:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>bash</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-bash">python -c "import pyarrow.parquet as pq; print(pq.ParquetFile('data/yellow_tripdata_2024-01.parquet').metadata.num_rows)"</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>2964624</div>
+</div>
+
+    <p>São 2.964.624 corridas. Esse número vai aparecer muitas vezes nas próximas aulas. Daqui em diante, rode tudo de dentro de <code>exercises/data-at-scale/</code>, porque os caminhos dos exemplos começam em <code>data/</code>.</p>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="video" data-title="Como uma tabela vira bytes no disco" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D01 &middot; Atividade 04</span></div>
+  <h1 class="act-title">Como uma tabela vira bytes no disco</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">Um arquivo é só uma fila de bytes, um depois do outro. Uma tabela tem duas dimensões: linhas e colunas. Para guardar uma tabela num arquivo, alguém precisa decidir a ordem em que os valores entram na fila. Existem duas escolhas principais, e a diferença entre elas explica quase tudo desta aula.</p>
+
+    <h2>O exemplo pequeno</h2>
+    <p>Quatro corridas, três colunas: a zona de embarque, a forma de pagamento e a tarifa. Os números são inventados, mas as colunas são as mesmas do arquivo real.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>zona</th><th>pagamento</th><th>tarifa</th></tr></thead>
+        <tbody>
+          <tr><td>132</td><td>1</td><td>70.00</td></tr>
+          <tr><td>161</td><td>2</td><td>15.60</td></tr>
+          <tr><td>161</td><td>1</td><td>12.10</td></tr>
+          <tr><td>237</td><td>1</td><td>9.30</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Escolha 1: linha por linha (CSV)</h2>
+    <p>O CSV escreve a primeira linha inteira, depois a segunda, e assim por diante. Dentro do arquivo, a tabela acima fica assim:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>texto</b> <span style="color:var(--ink-3)">— o conteúdo de um CSV com as 4 corridas</span></span><button class="copy">Copiar</button></div>
+  <pre><code>zone,payment,fare
+132,1,70.00
+161,2,15.60
+161,1,12.10
+237,1,9.30</code></pre>
+</div>
+    <p>Agora imagine que você só quer somar a tarifa. Os valores de tarifa estão espalhados: um no fim de cada linha. Para chegar a eles, o leitor precisa passar por todas as linhas, inteiras, separando os campos pelas vírgulas. Com 4 linhas isso não importa. Com 3 milhões, você lê o arquivo inteiro para usar um terço dele.</p>
+
+    <h2>Escolha 2: coluna por coluna (Parquet)</h2>
+    <p>O Parquet faz o contrário. Primeiro guarda todos os valores da coluna <code>zona</code>, juntos. Depois todos os de <code>pagamento</code>. Depois todos os de <code>tarifa</code>. Cada coluna vira um bloco separado dentro do arquivo, e os metadados dizem onde cada bloco começa.</p>
+    <p>Para somar a tarifa, o leitor consulta os metadados, pula direto para o bloco da tarifa e lê só ele. As outras colunas nem saem do disco.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 300" role="img" aria-label="A mesma tabela guardada linha por linha, no CSV, e coluna por coluna, no Parquet">
+        <text class="fig-t sm mut" x="20" y="26">a tabela</text>
+        <rect class="fig-box" x="20" y="36" width="210" height="140" rx="6"/>
+        <text class="fig-t sm mut" x="36" y="58">zona</text><text class="fig-t sm mut" x="96" y="58">pag.</text><text class="fig-t sm mut" x="152" y="58">tarifa</text>
+        <line class="fig-line" x1="20" y1="68" x2="230" y2="68"/>
+        <text class="fig-t" x="36" y="92">132</text><text class="fig-t" x="104" y="92">1</text><text class="fig-t acc" x="152" y="92">70.00</text>
+        <text class="fig-t" x="36" y="118">161</text><text class="fig-t" x="104" y="118">2</text><text class="fig-t acc" x="152" y="118">15.60</text>
+        <text class="fig-t" x="36" y="144">161</text><text class="fig-t" x="104" y="144">1</text><text class="fig-t acc" x="152" y="144">12.10</text>
+        <text class="fig-t" x="36" y="170">237</text><text class="fig-t" x="104" y="170">1</text><text class="fig-t acc" x="152" y="170">9.30</text>
+
+        <text class="fig-t sm mut" x="262" y="26">CSV: uma linha depois da outra</text>
+        <rect class="fig-box" x="262" y="36" width="104" height="34" rx="5"/><text class="fig-t sm" x="272" y="57">132,1,70.00</text><rect class="fig-acc" x="324" y="64" width="34" height="3"/>
+        <rect class="fig-box" x="372" y="36" width="104" height="34" rx="5"/><text class="fig-t sm" x="382" y="57">161,2,15.60</text><rect class="fig-acc" x="434" y="64" width="34" height="3"/>
+        <rect class="fig-box" x="482" y="36" width="104" height="34" rx="5"/><text class="fig-t sm" x="492" y="57">161,1,12.10</text><rect class="fig-acc" x="544" y="64" width="34" height="3"/>
+        <rect class="fig-box" x="592" y="36" width="104" height="34" rx="5"/><text class="fig-t sm" x="602" y="57">237,1,9.30</text><rect class="fig-acc" x="654" y="64" width="34" height="3"/>
+        <text class="fig-t sm dim" x="262" y="96">para somar a tarifa, o leitor passa por todas as linhas</text>
+
+        <text class="fig-t sm mut" x="262" y="140">Parquet: um bloco por coluna</text>
+        <rect class="fig-box" x="262" y="150" width="128" height="58" rx="5"/><text class="fig-t sm mut" x="272" y="170">zona</text><text class="fig-t sm dim" x="272" y="194">132 161 161 237</text>
+        <rect class="fig-box" x="398" y="150" width="92" height="58" rx="5"/><text class="fig-t sm mut" x="408" y="170">pag.</text><text class="fig-t sm dim" x="408" y="194">1 2 1 1</text>
+        <rect class="fig-box-hl" x="498" y="150" width="198" height="58" rx="5"/><text class="fig-t sm acc" x="508" y="170">tarifa</text><text class="fig-t sm" x="508" y="194">70.00 15.60 12.10 9.30</text>
+        <text class="fig-t sm acc" x="262" y="234">para somar a tarifa, basta ler o bloco da tarifa</text>
+
+        <text class="fig-t sm mut" x="20" y="282">No disco, cada bloco do Parquet ainda é comprimido. Na memória, cada valor volta a ter tamanho fixo.</text>
+      </svg>
+      <figcaption>A mesma tabela nas duas organizações. Em azul, o que precisa ser lido para somar a tarifa: no CSV, um pedaço de cada linha; no Parquet, um bloco só.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pense num arquivo de fichas de clientes. No jeito CSV, cada ficha tem todos os dados de um cliente: nome, cidade, saldo. Para somar o saldo de todos, você abre todas as fichas, uma por uma. No jeito Parquet, existe um caderno por campo: um só com nomes, um só com cidades, um só com saldos. Para somar os saldos, você abre só o caderno de saldos.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> um Parquet grande não é um único conjunto de cadernos. Ele é dividido em blocos de linhas, chamados <em>row groups</em>, e cada bloco tem o seu próprio caderno por coluna. O nosso arquivo tem 3 row groups. A ideia continua a mesma: dentro de cada bloco, uma coluna fica junta.</p>
+    </div>
+
+    <h2>E a compressão?</h2>
+    <p>Guardar a coluna junta tem um segundo benefício. Valores da mesma coluna se parecem entre si: a forma de pagamento quase sempre é <code>1</code>, a zona se repete milhares de vezes. Repetição é exatamente o que um compressor aproveita.</p>
+    <p>Um exemplo à mão. Imagine a coluna de pagamento com estes oito valores:</p>
+    <p><code>1 1 1 2 1 1 1 1</code></p>
+    <p>Em vez de guardar oito números, dá para guardar a <em>receita</em>: "três vezes o 1, uma vez o 2, quatro vezes o 1". Essa técnica se chama <em>run-length encoding</em> (RLE). Outra técnica, o <em>dicionário</em>, guarda cada valor diferente uma vez só e, no lugar dos valores, números pequenos que apontam para ele. O Parquet usa as duas e, por cima, ainda passa um compressor de uso geral (neste arquivo, o ZSTD).</p>
+
+    <h2>A prova no arquivo real</h2>
+    <p>Os metadados do Parquet dizem quantos bytes cada coluna ocupa no disco. O código abaixo compara isso com quanto a mesma coluna ocupa na memória quando é carregada com 8 bytes por valor (o tamanho padrão de um número no pandas, que a próxima atividade explica). Ele também mostra quais codificações o arquivo usou:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pyarrow.parquet as pq
+
+PATH = "data/yellow_tripdata_2024-01.parquet"
+
+meta = pq.ParquetFile(PATH).metadata
+print("rows:", meta.num_rows, "| row groups:", meta.num_row_groups, "| columns:", meta.num_columns)
+print()
+
+names = meta.schema.to_arrow_schema().names
+for name in ["payment_type", "PULocationID", "fare_amount", "tpep_pickup_datetime"]:
+    col = names.index(name)
+    on_disk = sum(meta.row_group(rg).column(col).total_compressed_size
+                  for rg in range(meta.num_row_groups))
+    in_memory = meta.num_rows * 8          # 8 bytes per value once loaded as int64/float64
+    encodings = meta.row_group(0).column(col).encodings
+    print(f"{name:21} disk {on_disk / 1e6:5.1f} MB | memory {in_memory / 1e6:4.1f} MB | {encodings}")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows: 2964624 | row groups: 3 | columns: 19
+
+payment_type          disk   0.4 MB | memory 23.7 MB | ('PLAIN', 'RLE', 'RLE_DICTIONARY')
+PULocationID          disk   2.1 MB | memory 23.7 MB | ('PLAIN', 'RLE', 'RLE_DICTIONARY')
+fare_amount           disk   3.3 MB | memory 23.7 MB | ('PLAIN', 'RLE', 'RLE_DICTIONARY')
+tpep_pickup_datetime  disk  12.8 MB | memory 23.7 MB | ('PLAIN', 'RLE', 'RLE_DICTIONARY')</div>
+</div>
+
+    <p>Leia a saída de cima para baixo:</p>
+    <ul>
+      <li><code>payment_type</code> tem só 5 valores diferentes, quase sempre o mesmo. No disco, 0,4 MB. Na memória, 23,7 MB: quase 60 vezes mais;</li>
+      <li><code>PULocationID</code> (a zona de embarque) tem 260 valores diferentes: comprime bem, mas menos;</li>
+      <li><code>tpep_pickup_datetime</code>, o horário de embarque, quase nunca se repete. Comprime mal: 12,8 MB no disco;</li>
+      <li>todas as quatro usaram <code>RLE_DICTIONARY</code>, que é a combinação do dicionário com o RLE que você acabou de ver.</li>
+    </ul>
+    <p>A coluna da memória é igual para as quatro: 23,7 MB. Na memória, a repetição não economiza nada. Por que isso acontece é o assunto da próxima atividade.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O Parquet guarda cada coluna separada e comprimida, então ler poucas colunas é barato e o tamanho no disco diz pouco sobre o tamanho na memória.</p>
+    </div>
+
+    <div class="predict" data-predict="d01-c1">
+      <div class="predict-title">Pare e confira</div>
+      <p>1. Um arquivo tem a coluna <code>trip_id</code>, um número diferente para cada corrida, e a coluna <code>payment_type</code>. Qual das duas você espera que comprima melhor no Parquet? Por quê?</p>
+      <p>2. Você precisa só da tarifa. No CSV, o leitor precisa passar por quais partes do arquivo?</p>
+      <textarea placeholder="suas respostas, com as suas palavras"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. A <code>payment_type</code>. Compressão vive de repetição, e um ID que nunca se repete não tem o que aproveitar: o dicionário teria um item por linha. O <code>tpep_pickup_datetime</code> do arquivo real mostra o mesmo efeito, com 12,8 MB contra 0,4 MB.</p>
+        <p>2. Por todas. O CSV guarda uma linha inteira depois da outra, então os valores da tarifa estão espalhados pelo arquivo todo. O leitor lê cada linha e descarta o que não precisa.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="Na memória, cada valor ocupa um espaço fixo" data-min="8" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D01 &middot; Atividade 05</span></div>
+  <h1 class="act-title">Na memória, cada valor ocupa um espaço fixo</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">No disco, o objetivo é ocupar pouco espaço. Na memória, o objetivo é calcular rápido. São objetivos diferentes, e por isso os dados mudam de forma quando saem de um lugar para o outro.</p>
+
+    <h2>Por que a memória não comprime</h2>
+    <p>Quando o pandas soma uma coluna ou pega o milionésimo valor, ele precisa chegar a qualquer posição sem esforço. A forma mais simples de garantir isso é dar a todos os valores de uma coluna o mesmo tamanho, um colado no outro.</p>
+    <p>Com tamanho fixo, achar uma posição vira uma conta. Se cada valor ocupa 8 bytes, o valor número 1.000.000 começa no byte 8.000.000. O pandas vai direto lá, sem olhar nenhum valor antes.</p>
+    <p>Com dados comprimidos, isso não funciona. Para saber qual é o milionésimo valor de "três vezes o 1, uma vez o 2...", você teria que desfazer a receita desde o começo. Por isso, na leitura, o Parquet é descomprimido e cada valor volta a ocupar o seu espaço completo.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pense numa estante com caixas todas do mesmo tamanho, enfileiradas. Para pegar a caixa número 1.000, você não precisa abrir as 999 anteriores: sabe exatamente onde ela está, contando a largura das caixas. É assim que uma coluna fica na memória.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> texto não cabe em caixas iguais, porque "cash" e "credit card" têm tamanhos diferentes. Para texto, o pandas guarda os caracteres num lugar e, numa fila de caixas iguais, a posição onde cada texto começa. Você vai ver o custo disso daqui a pouco.</p>
+    </div>
+
+    <h2>Quantos bytes cada tipo ocupa</h2>
+    <p>O tamanho de cada caixa depende do <strong>dtype</strong> da coluna. Os que mais aparecem nesta trilha:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>dtype</th><th>bytes por valor</th><th>guarda</th></tr></thead>
+        <tbody>
+          <tr><td><code>int8</code></td><td>1</td><td>inteiros de &minus;128 a 127</td></tr>
+          <tr><td><code>int16</code></td><td>2</td><td>inteiros de &minus;32.768 a 32.767</td></tr>
+          <tr><td><code>int32</code></td><td>4</td><td>inteiros até cerca de 2,1 bilhões, com sinal</td></tr>
+          <tr><td><code>int64</code></td><td>8</td><td>inteiros enormes; é o padrão do pandas</td></tr>
+          <tr><td><code>float32</code></td><td>4</td><td>números com casas decimais, precisão de uns 7 dígitos</td></tr>
+          <tr><td><code>float64</code></td><td>8</td><td>números com casas decimais, precisão de uns 15 dígitos; é o padrão</td></tr>
+          <tr><td><code>datetime64</code></td><td>8</td><td>data e hora</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A próxima aula usa essa tabela para escolher tipos menores. Por enquanto, guarde só a regra mais comum: <strong>número no pandas ocupa 8 bytes</strong>, a não ser que alguém tenha escolhido outro tipo.</p>
+
+    <h2>O exemplo pequeno</h2>
+    <p>Cinco tarifas e cinco zonas, criadas à mão:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+fares = pd.Series([70.00, 15.60, 12.10, 9.30, 70.00])
+zones = pd.Series([132, 161, 161, 237, 132])
+
+print(fares.dtype, "-&gt;", fares.memory_usage(index=False), "bytes for", len(fares), "values")
+print(zones.dtype, "  -&gt;", zones.memory_usage(index=False), "bytes for", len(zones), "values")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>float64 -&gt; 40 bytes for 5 values
+int64   -&gt; 40 bytes for 5 values</div>
+</div>
+
+    <p>Vamos ler as duas linhas devagar:</p>
+    <ul>
+      <li>As tarifas têm casas decimais, então o pandas escolheu <code>float64</code> sozinho. Cinco valores de 8 bytes: 40 bytes;</li>
+      <li>As zonas são inteiros, e o pandas escolheu <code>int64</code>, o padrão para inteiros. Também 8 bytes cada: 40 bytes, mesmo que nenhum valor passe de 237;</li>
+      <li>O <code>index=False</code> pede para não contar o índice do pandas (a numeração 0, 1, 2... à esquerda). Só os valores entram na conta.</li>
+    </ul>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 200" role="img" aria-label="Cinco valores float64 ocupam 40 bytes; os mesmos cinco valores em int16 ocupariam 10 bytes">
+        <text class="fig-t sm mut" x="20" y="24">tarifas em float64: uma caixa de 8 bytes por valor</text>
+        <rect class="fig-box-hl" x="20" y="36" width="110" height="40" rx="4"/><text class="fig-t" x="75" y="61" text-anchor="middle">70.00</text>
+        <rect class="fig-box-hl" x="138" y="36" width="110" height="40" rx="4"/><text class="fig-t" x="193" y="61" text-anchor="middle">15.60</text>
+        <rect class="fig-box-hl" x="256" y="36" width="110" height="40" rx="4"/><text class="fig-t" x="311" y="61" text-anchor="middle">12.10</text>
+        <rect class="fig-box-hl" x="374" y="36" width="110" height="40" rx="4"/><text class="fig-t" x="429" y="61" text-anchor="middle">9.30</text>
+        <rect class="fig-box-hl" x="492" y="36" width="110" height="40" rx="4"/><text class="fig-t" x="547" y="61" text-anchor="middle">70.00</text>
+        <text class="fig-t sm dim" x="75" y="94" text-anchor="middle">8 bytes</text><text class="fig-t sm dim" x="193" y="94" text-anchor="middle">8 bytes</text><text class="fig-t sm dim" x="311" y="94" text-anchor="middle">8 bytes</text><text class="fig-t sm dim" x="429" y="94" text-anchor="middle">8 bytes</text><text class="fig-t sm dim" x="547" y="94" text-anchor="middle">8 bytes</text>
+        <text class="fig-t acc" x="618" y="61">= 40 bytes</text>
+
+        <text class="fig-t sm mut" x="20" y="136">as zonas, se fossem int16: uma caixa de 2 bytes por valor</text>
+        <rect class="fig-box" x="20" y="148" width="34" height="36" rx="4"/><text class="fig-t sm" x="25" y="171">132</text>
+        <rect class="fig-box" x="58" y="148" width="34" height="36" rx="4"/><text class="fig-t sm" x="63" y="171">161</text>
+        <rect class="fig-box" x="96" y="148" width="34" height="36" rx="4"/><text class="fig-t sm" x="101" y="171">161</text>
+        <rect class="fig-box" x="134" y="148" width="34" height="36" rx="4"/><text class="fig-t sm" x="139" y="171">237</text>
+        <rect class="fig-box" x="172" y="148" width="34" height="36" rx="4"/><text class="fig-t sm" x="177" y="171">132</text>
+        <text class="fig-t dim" x="222" y="171">= 10 bytes: um quarto do int64</text>
+      </svg>
+      <figcaption>O tamanho de uma coluna na memória é só multiplicação: número de valores &times; bytes por valor. O valor em si (70.00 ou 9.30) não muda nada.</figcaption>
+    </figure>
+
+    <h2>Do exemplo pequeno para o arquivo real</h2>
+    <p>A mesma conta, com os números do arquivo. Faça junto, passo a passo:</p>
+    <ol>
+      <li><strong>Contar as linhas:</strong> 2.964.624, o número que você conferiu na atividade 03;</li>
+      <li><strong>Ver os bytes por valor:</strong> uma coluna <code>float64</code>, como a tarifa, usa 8;</li>
+      <li><strong>Multiplicar:</strong> 2.964.624 &times; 8 = 23.716.992 bytes;</li>
+      <li><strong>Converter para MB:</strong> dividir por 1.000.000 dá 23,7 MB.</li>
+    </ol>
+    <p>São os 23,7 MB da atividade anterior. Toda coluna de 8 bytes deste arquivo ocupa 23,7 MB na memória, não importa se no disco ela tinha 0,4 MB ou 12,8 MB.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Na memória, uma coluna ocupa número de linhas vezes bytes por valor, e o dtype é quem decide os bytes por valor.</p>
+    </div>
+
+    <div class="predict" data-predict="d01-c2">
+      <div class="predict-title">Pare e confira</div>
+      <p>1. Quanto ocupa, na memória, uma coluna <code>int32</code> com as mesmas 2.964.624 linhas?</p>
+      <p>2. Por que a memória não guarda os dados comprimidos, como o disco faz?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. 2.964.624 &times; 4 = 11.858.496 bytes, ou 11,9 MB: metade de uma coluna de 8 bytes.</p>
+        <p>2. Para calcular rápido. Com tamanho fixo, a posição de qualquer valor é uma conta (posição &times; tamanho). Com compressão, seria preciso desfazer a compressão desde o começo para chegar a um valor do meio.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="lab" data-title="Mão na massa: quanto o arquivo inteiro ocupa?" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-lab">Mão na massa</span><span class="dot"></span><span>Aula D01 &middot; Atividade 06</span></div>
+  <h1 class="act-title">Quanto o arquivo inteiro ocupa?</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Agora você tem a ferramenta para prever o tamanho do DataFrame inteiro sem rodar nada. Só falta saber os tipos das 19 colunas.</p>
+
+    <p>Quando o pandas lê este arquivo, as 19 colunas chegam assim:</p>
+    <ul>
+      <li><strong>15 colunas de 8 bytes</strong>: os valores em dinheiro, as distâncias, as duas datas e alguns códigos;</li>
+      <li><strong>3 colunas de 4 bytes</strong>: <code>VendorID</code>, <code>PULocationID</code> e <code>DOLocationID</code>, que o arquivo guarda como <code>int32</code>;</li>
+      <li><strong>1 coluna de texto</strong>: <code>store_and_fwd_flag</code>, com <code>"Y"</code> ou <code>"N"</code> em cada linha.</li>
+    </ul>
+    <p>Use 23,7 MB para cada coluna de 8 bytes e 11,9 MB para cada uma de 4 bytes. A coluna de texto, por enquanto, é um chute seu.</p>
+
+    <div class="predict" data-predict="d01-p1">
+      <div class="predict-title">Prever antes de rodar</div>
+      <textarea placeholder="a sua conta, coluna por coluna, e o total em MB"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal>Revelar a saída</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <div style="margin-top:18px">
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import os
+
+import pandas as pd
+
+PATH = "data/yellow_tripdata_2024-01.parquet"
+
+trips = pd.read_parquet(PATH)
+print(f"on disk   : {os.path.getsize(PATH) / 1e6:6.1f} MB")
+print(f"in memory : {trips.memory_usage(deep=True).sum() / 1e6:6.1f} MB")
+print(f"shape     : {trips.shape}")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>on disk   :   50.0 MB
+in memory :  418.0 MB
+shape     : (2964624, 19)</div>
+</div>
+        </div>
+        <p style="margin-top:16px">418,0 MB, mais de oito vezes o arquivo. A tabela coluna por coluna mostra de onde vem cada pedaço:</p>
+        <div style="margin-top:18px">
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">trips = pd.read_parquet(PATH)
+
+per_column = pd.DataFrame({
+    "dtype": trips.dtypes.astype(str),
+    "mb": trips.memory_usage(deep=True, index=False) / 1e6,
+})
+print(per_column.round(1).to_string())
+print("total:", round(per_column["mb"].sum(), 1), "MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>                                dtype    mb
+VendorID                        int32  11.9
+tpep_pickup_datetime   datetime64[us]  23.7
+tpep_dropoff_datetime  datetime64[us]  23.7
+passenger_count               float64  23.7
+trip_distance                 float64  23.7
+RatecodeID                    float64  23.7
+store_and_fwd_flag                str  26.6
+PULocationID                    int32  11.9
+DOLocationID                    int32  11.9
+payment_type                    int64  23.7
+fare_amount                   float64  23.7
+extra                         float64  23.7
+mta_tax                       float64  23.7
+tip_amount                    float64  23.7
+tolls_amount                  float64  23.7
+improvement_surcharge         float64  23.7
+total_amount                  float64  23.7
+congestion_surcharge          float64  23.7
+Airport_fee                   float64  23.7
+total: 418.0 MB</div>
+</div>
+        </div>
+        <p style="margin-top:16px">A conta fecha assim:</p>
+        <ul>
+          <li>15 colunas de 8 bytes: 15 &times; 23,7 = 355,8 MB;</li>
+          <li>3 colunas de 4 bytes: 3 &times; 11,9 = 35,6 MB;</li>
+          <li>a coluna de texto: 26,6 MB;</li>
+          <li>total: 418,0 MB.</li>
+        </ul>
+        <p>A surpresa costuma ser o texto. Cada valor tem um caractere só, mas a coluna ocupa 26,6 MB, mais que uma coluna de 8 bytes. É o custo que a analogia da estante avisou. Para cada linha, o pandas guarda um número de 8 bytes que marca onde aquele texto começa, e só então o próprio caractere.</p>
+      </div>
+    </div>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> um arquivo de 50 MB ocupa uns 50 MB depois de lido, como se ler fosse copiar o arquivo para a memória.</p>
+      <p><strong>Na verdade</strong>, ocupou 418 MB, e durante a leitura o processo chegou a mais de 1 GB, como você vai ver na atividade 07.</p>
+      <p><strong>Por quê:</strong> o disco guarda os dados comprimidos, e a memória guarda cada valor no seu tamanho completo. Para estimar a memória, a conta que vale é linhas &times; bytes por valor, coluna por coluna, e não o tamanho do arquivo.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="note" data-title="Para saber mais: por que o tracemalloc diz 1,9 MB" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D01 &middot; Atividade 07</span></div>
+  <h1 class="act-title">Por que o tracemalloc diz 1,9 MB</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Na aula 05 da fase 1, você mediu memória com o <code>tracemalloc</code>, e ele funcionou bem. Aqui ele vai dar uma resposta absurda. Entender por que isso acontece evita um erro de medição que é muito comum em pipelines de dados.</p>
+
+    <h2>O experimento</h2>
+    <p>O código abaixo lê o arquivo inteiro e mede a memória de quatro formas diferentes:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import resource
+import tracemalloc
+
+import pyarrow as pa
+
+tracemalloc.start()
+trips = pd.read_parquet(PATH)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+
+print(f"tracemalloc peak   : {peak / 1e6:7.1f} MB")
+print(f"memory_usage(deep) : {trips.memory_usage(deep=True).sum() / 1e6:7.1f} MB")
+print(f"Arrow memory pool  : {pa.total_allocated_bytes() / 1e6:7.1f} MB")
+# ru_maxrss is in KiB on Linux (bytes on macOS)
+print(f"process peak (RSS) : {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e6:7.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>tracemalloc peak   :     1.9 MB
+memory_usage(deep) :   418.0 MB
+Arrow memory pool  :   418.0 MB
+process peak (RSS) :  1077.0 MB</div>
+</div>
+
+    <p>O mesmo DataFrame, quatro números:</p>
+    <ul>
+      <li><strong><code>tracemalloc</code>: 1,9 MB.</strong> Quase nada;</li>
+      <li><strong><code>memory_usage(deep=True)</code>: 418,0 MB.</strong> O tamanho do DataFrame, que você já calculou na atividade anterior;</li>
+      <li><strong>Memória do Arrow: 418,0 MB.</strong> Exatamente o mesmo valor. Guarde essa coincidência;</li>
+      <li><strong>Pico do processo: 1.077 MB.</strong> Bem mais que os outros.</li>
+    </ul>
+
+    <h2>Quem enxerga o quê</h2>
+    <p>O Python tem um gerente de memória próprio, chamado alocador. Quando você cria uma lista ou um dicionário, o pedido passa por ele. O <code>tracemalloc</code> funciona anotando cada pedido que passa por esse gerente. O que não passa por ali, ele não vê.</p>
+    <p>O <code>pd.read_parquet</code> chama o pyarrow, que é escrito em C++. O pyarrow pede memória direto ao sistema operacional, para o seu próprio estoque (o <em>memory pool</em> do Arrow). O pandas 3 monta o DataFrame em cima desses pedaços de memória do Arrow. Por isso os dois números deram 418,0 MB: os dados do DataFrame <em>são</em> a memória do Arrow.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 230" role="img" aria-label="A memória do processo contém objetos do Python, que o tracemalloc vê, e buffers do Arrow, que ele não vê">
+        <text class="fig-t sm mut" x="20" y="24">memória do processo Python · o ru_maxrss guarda o maior tamanho que ela já atingiu</text>
+        <rect class="fig-box" x="20" y="36" width="680" height="150" rx="8"/>
+        <rect class="fig-box-hl" x="40" y="62" width="180" height="100" rx="6"/>
+        <text class="fig-t" x="56" y="92">objetos do Python</text>
+        <text class="fig-t sm dim" x="56" y="114">passam pelo alocador</text>
+        <text class="fig-t sm dim" x="56" y="130">do Python</text>
+        <text class="fig-t sm acc" x="56" y="150">o tracemalloc vê</text>
+        <rect class="fig-box-warn" x="240" y="62" width="440" height="100" rx="6"/>
+        <text class="fig-t" x="256" y="92">buffers do Arrow (C++)</text>
+        <text class="fig-t sm dim" x="256" y="114">as colunas do DataFrame: 418 MB</text>
+        <text class="fig-t sm dim" x="256" y="130">pedidos direto ao sistema operacional</text>
+        <text class="fig-t sm warn" x="256" y="150">o tracemalloc não vê</text>
+        <text class="fig-t sm dim" x="20" y="214">memory_usage(deep=True) mede o DataFrame · ru_maxrss mede o pico do processo inteiro</text>
+      </svg>
+      <figcaption>O <code>tracemalloc</code> só vê a caixa da esquerda. Os dados de verdade estão na caixa da direita.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Imagine um porteiro que anota todo mundo que entra pela porta da frente de um prédio. Ele é ótimo nisso. Mas o Arrow entra pela garagem. No fim do dia, a lista do porteiro diz "duas pessoas" num prédio lotado.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> o porteiro poderia ser avisado da garagem. Com o <code>tracemalloc</code>, não há esse ajuste: algumas bibliotecas em C avisam o <code>tracemalloc</code> do que alocam, mas o Arrow não avisa.</p>
+    </div>
+
+    <h2>Então, como medir?</h2>
+    <p>Nesta trilha, a memória se mede com duas ferramentas, e cada uma responde a uma pergunta diferente:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ferramenta</th><th>Pergunta que responde</th><th>Neste exemplo</th></tr></thead>
+        <tbody>
+          <tr><td><code>df.memory_usage(deep=True).sum()</code></td><td>Quanto o DataFrame ocupa <strong>depois de pronto</strong>?</td><td>418,0 MB</td></tr>
+          <tr><td><code>resource.getrusage(...).ru_maxrss</code></td><td>Qual foi o <strong>maior</strong> uso de memória do processo até agora?</td><td>1.077 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>O <code>deep=True</code> faz o pandas contar o conteúdo das colunas de texto guardadas como objetos Python (o dtype <code>object</code>, comum em código antigo). Sem ele, o pandas conta só um ponteiro de 8 bytes por linha e ignora o texto em si. No tipo de texto novo do pandas 3 (<code>str</code>), que é o deste arquivo, o número já vem completo de qualquer jeito. Use <code>deep=True</code> sempre, e você não precisa lembrar qual é o caso.</p>
+    <p>E por que o pico (1.077 MB) é tão maior que o DataFrame (418 MB)? Porque, durante a leitura, os dados existem em mais de uma forma ao mesmo tempo: os pedaços comprimidos que vieram do disco, as colunas sendo descomprimidas e o DataFrame sendo montado. Além disso, só importar o pandas e o pyarrow já custa uns 100 MB. Quando a leitura termina, parte disso é liberada, mas o pico já aconteceu. E é o pico que derruba um processo por falta de memória.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>tracemalloc</code> só vê o que passa pelo alocador do Python; para dados lidos pelo Arrow, meça o DataFrame com <code>memory_usage(deep=True)</code> e o pico com <code>ru_maxrss</code>.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="video" data-title="Medir o pico: um processo por medição" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D01 &middot; Atividade 08</span></div>
+  <h1 class="act-title">Medir o pico: um processo por medição</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">O <code>ru_maxrss</code> tem um comportamento que pega quase todo mundo na primeira vez: ele nunca desce. Esta atividade mostra o problema e a solução, que é bem simples.</p>
+
+    <h2>O que "maior até agora" significa na prática</h2>
+    <p>O <code>ru_maxrss</code> não diz quanto o processo usa neste instante. Diz o máximo que ele já usou desde que começou. Se o seu script lê o arquivo inteiro e depois lê uma coluna só, a segunda medição herda o pico da primeira:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import resource
+
+
+def peak_mb() -&gt; float:
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e6   # KiB on Linux
+
+
+print(f"start               : {peak_mb():7.1f} MB")
+full = pd.read_parquet(PATH)
+print(f"after all columns   : {peak_mb():7.1f} MB")
+del full
+fares = pd.read_parquet(PATH, columns=["fare_amount"])
+print(f"after one column    : {peak_mb():7.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>start               :   101.9 MB
+after all columns   :  1060.2 MB
+after one column    :  1060.2 MB</div>
+</div>
+
+    <p>Linha por linha:</p>
+    <ol>
+      <li><strong>Início:</strong> 101,9 MB. É o custo de iniciar o Python e importar o pandas e o pyarrow, antes de ler qualquer dado;</li>
+      <li><strong>Depois das 19 colunas:</strong> 1.060,2 MB. O pico da leitura completa;</li>
+      <li><strong>Depois de uma coluna só:</strong> 1.060,2 MB de novo. Uma coluna sozinha precisa de muito menos, mas o número não desceu, porque o máximo já tinha sido registrado. O <code>del full</code> devolveu a memória, mas não apagou o recorde.</li>
+    </ol>
+    <p>Repare também que o pico desta execução (1.060 MB) é um pouco diferente do da atividade anterior (1.077 MB). O pico varia um pouco a cada execução, e por isso, nos exercícios, você vai rodar cada medição três vezes.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Um termômetro de máxima, desses de estação meteorológica, marca a temperatura mais alta do dia. Se às 14h fez 32&nbsp;°C e às 18h faz 20&nbsp;°C, ele continua mostrando 32. Para medir o dia seguinte, alguém precisa zerar o termômetro.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> o <code>ru_maxrss</code> não tem botão de zerar. O único jeito de começar do zero é começar um processo novo.</p>
+    </div>
+
+    <h2>A solução: um processo por medição</h2>
+    <p>Em vez de medir vários cenários no mesmo script, o script mede <strong>um</strong> cenário, escolhido na linha de comando. Você roda uma vez para cada cenário:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>bash</b> <span style="color:var(--ink-3)">— como o exercício S1.2 vai ser usado</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-bash">python scale01.py all     # reads all 19 columns
+python scale01.py cols    # reads only 5 columns</code></pre>
+</div>
+    <p>Cada <code>python ...</code> é um processo novo, com o termômetro zerado.</p>
+
+    <h2>O roteiro de uma medição</h2>
+    <p>Um script de medição tem sempre as mesmas etapas. Vale conhecê-las pelo nome antes de escrever código, porque o exercício S1.2 segue exatamente este roteiro:</p>
+    <ol>
+      <li><strong>Escolher o cenário:</strong> ler o modo (<code>all</code> ou <code>cols</code>) da linha de comando, com <code>sys.argv</code>;</li>
+      <li><strong>Medir o tempo só do que interessa:</strong> marcar <code>time.perf_counter()</code> imediatamente antes e imediatamente depois da leitura, nada mais;</li>
+      <li><strong>Medir o resultado:</strong> <code>memory_usage(deep=True).sum()</code> do DataFrame;</li>
+      <li><strong>Medir o pico:</strong> <code>ru_maxrss</code>, no fim;</li>
+      <li><strong>Imprimir tudo numa linha</strong>, com o nome do modo, para comparar as execuções lado a lado.</li>
+    </ol>
+
+    <div class="callout warn">
+      <div class="callout-title">Tempo e tracemalloc não se misturam</div>
+      <p>Mesmo quando o <code>tracemalloc</code> funciona, ele deixa o código mais lento, porque anota cada pedido de memória. Um tempo medido com ele ligado é o tempo do código <em>mais</em> o tempo das anotações. Se precisar dos dois, meça em execuções separadas.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>ru_maxrss</code> só sobe, então cada cenário precisa do seu próprio processo, escolhido na linha de comando.</p>
+    </div>
+
+    <div class="predict" data-predict="d01-c3">
+      <div class="predict-title">Pare e confira</div>
+      <p>Um colega escreveu um script que lê o arquivo com 5 colunas, imprime o pico, depois lê com 19 colunas e imprime o pico de novo. Os dois números fazem sentido? E se a ordem fosse a inversa, 19 colunas primeiro?</p>
+      <textarea placeholder="sua resposta"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">Nessa ordem, os dois fazem sentido, mas por sorte: o pico sobe da leitura menor para a maior, então cada número reflete a leitura que acabou de acontecer. Na ordem inversa, a segunda medição repetiria o pico das 19 colunas, e a conclusão seria "ler 5 colunas não economiza nada". Como você não quer depender da ordem, a regra continua: um processo por medição.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="note" data-title="Erros comuns desta aula" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D01 &middot; Atividade 09</span></div>
+  <h1 class="act-title">Erros comuns desta aula</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">Nenhum dos erros abaixo levanta exceção. Eles produzem um número que parece razoável, e alguém toma uma decisão com base nele. Por isso vale reconhecê-los antes de cair neles.</p>
+
+    <div class="traps">
+      <div class="trap">
+        <h3>"O arquivo tem 50 MB, então cabe em 50 MB de memória"</h3>
+        <p>Não cabe. O disco guarda os dados comprimidos, e a memória guarda cada valor no seu tamanho completo. Este arquivo virou 418 MB de DataFrame, e o processo passou de 1 GB durante a leitura.</p>
+        <p>A estimativa certa é linhas &times; bytes por valor, coluna por coluna, mais uma folga para o pico.</p>
+      </div>
+      <div class="trap">
+        <h3>"O tracemalloc mede toda a memória do Python"</h3>
+        <p>Ele mede o que passa pelo alocador do Python. O Arrow, o Polars e várias outras bibliotecas em C, C++ ou Rust alocam por fora. Aqui, ele mostrou 1,9 MB para um DataFrame de 418 MB.</p>
+        <p>Se uma medição parecer boa demais, desconfie de quem está medindo antes de comemorar.</p>
+      </div>
+      <div class="trap">
+        <h3>"Posso medir vários cenários no mesmo script"</h3>
+        <p>O <code>ru_maxrss</code> só sobe. A segunda medição herda o pico da primeira, e a comparação mostra uma diferença que não existe, ou esconde uma que existe.</p>
+      </div>
+      <div class="trap">
+        <h3>"O tempo com o tracemalloc ligado é o tempo do código"</h3>
+        <p>É o tempo do código mais o custo das anotações do <code>tracemalloc</code>. Meça tempo e memória em execuções separadas.</p>
+      </div>
+      <div class="trap">
+        <h3>"memory_usage() sem deep=True é suficiente"</h3>
+        <p>Depende do tipo da coluna de texto, e é por isso que é uma armadilha. Convertida para <code>object</code>, a mesma coluna <code>store_and_fwd_flag</code> mostra 23,7 MB sem <code>deep=True</code> e 145,7 MB com ele: o pandas contou os ponteiros e ignorou os objetos de texto. No tipo <code>str</code> do pandas 3, os dois dão 26,6 MB. Use sempre <code>deep=True</code> e o número vem certo nos dois casos.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="lab" data-title="Hora da prática: S1.1 e S1.2 e entrega" data-min="25" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D01 &middot; Atividade 10</span></div>
+  <h1 class="act-title">Exercícios S1.1 e S1.2 e entrega</h1>
+  <div class="act-meta">25 min &middot; arquivo <code>exercises/data-at-scale/scale01.py</code></div>
+  <div class="prose">
+    <p class="lead">Dois exercícios, em degraus. O primeiro parte de um exemplo desta aula e pede uma modificação pequena. O segundo você escreve inteiro, seguindo o roteiro da atividade 08.</p>
+
+    <p>As cinco colunas que os exercícios desta trilha usam: <code>PULocationID</code>, <code>payment_type</code>, <code>trip_distance</code>, <code>fare_amount</code> e <code>tip_amount</code>.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S1.1</span><h2>Bytes por linha, coluna a coluna</h2><span class="ex-kind">modificar</span></div>
+      <p>Comece pelo código da tabela coluna por coluna da atividade 06. Modifique-o para:</p>
+      <ol>
+        <li>acrescentar uma coluna <code>bytes_per_row</code>: os bytes da coluna divididos pelo número de linhas do DataFrame;</li>
+        <li>mostrar só as colunas com mais de 8 bytes por linha.</li>
+      </ol>
+      <p>Antes de rodar, preveja num comentário: quais colunas vão aparecer, e com quantos bytes por linha, aproximadamente?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <p>Aparece uma coluna só: <code>store_and_fwd_flag</code>, com cerca de 9 bytes por linha (26,6 MB divididos por 2.964.624 linhas). As colunas <code>float64</code>, <code>int64</code> e <code>datetime64</code> dão exatamente 8, e as <code>int32</code> dão 4. Nenhuma delas passa de 8.</p>
+          <p>Os 9 bytes do texto são os 8 bytes da posição onde cada texto começa mais o próprio caractere. As 140.162 linhas sem valor não têm caractere, por isso a média fica um pouco abaixo de 9.</p>
+          <p>Onde escorregam: usar <code>&gt;= 8</code> no filtro, o que traz 16 colunas; e dividir pelo número de colunas em vez do número de linhas.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S1.2</span><h2>Medir do jeito certo</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Faça o <code>scale01.py</code> aceitar um modo na linha de comando, <code>all</code> ou <code>cols</code>. O modo <code>all</code> lê o arquivo inteiro, e o <code>cols</code> lê só as cinco colunas dos exercícios. Para cada modo, imprima numa linha o tempo de leitura, o tamanho do DataFrame e o pico do processo.</p>
+      <p>Use o roteiro da atividade 08 como esqueleto. Se ajudar, comece com só estes comentários no arquivo, e escreva o código embaixo de cada um:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. read the mode ("all" or "cols") from the command line
+# 2. time only the read with perf_counter
+# 3. measure the DataFrame with memory_usage(deep=True)
+# 4. measure the process peak with ru_maxrss
+# 5. print mode, seconds, DataFrame MB and peak MB on one line</code></pre>
+</div>
+      <p>Rode cada modo três vezes. Antes de rodar, preveja num comentário: o pico do modo <code>cols</code> vai ser que fração do pico do modo <code>all</code>?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <p>Os números da solução de referência na máquina desta página (três execuções de cada modo, um processo por execução):</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>modo</th><th>tempo</th><th>DataFrame</th><th>pico do processo</th></tr></thead>
+              <tbody>
+                <tr><td><code>all</code></td><td>0,30 a 0,37 s</td><td>418,0 MB</td><td>1.065 a 1.082 MB</td></tr>
+                <tr><td><code>cols</code></td><td>0,09 a 0,11 s</td><td>106,7 MB</td><td>400 a 402 MB</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>O DataFrame do <code>cols</code> é cerca de um quarto do <code>all</code>, mas o pico é pouco mais de um terço. O motivo apareceu na atividade 08: uns 100 MB do pico são só o Python com o pandas e o pyarrow importados, e esse custo fixo não diminui quando você lê menos. Se você previu "um quarto", errou pelo motivo certo de errar, e agora sabe de onde vem a diferença.</p>
+          <p>Onde escorregam:</p>
+          <ul>
+            <li>medir os dois modos no mesmo processo, que faz o segundo herdar o pico do primeiro;</li>
+            <li>colocar o <code>perf_counter</code> em volta do script inteiro, o que soma o tempo de importar o pandas;</li>
+            <li>esquecer o <code>deep=True</code>;</li>
+            <li>ligar o <code>tracemalloc</code> "para garantir", o que mostra 1,9 MB e ainda atrasa o tempo.</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale01.py</code> com as saídas coladas em comentário embaixo de cada exercício, e com as previsões escritas <strong>antes</strong> das saídas. Previsão errada não é problema. Ela é o registro do que você pensava antes de ver o resultado, e é isso que a revisão comenta.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>Cada medição de pico rodou num processo próprio?</li>
+        <li>O tempo mede só a leitura, e não o import do pandas?</li>
+        <li>Todo <code>memory_usage</code> tem <code>deep=True</code>?</li>
+        <li>As previsões estão escritas antes das saídas?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="recap" data-title="Fechamento" data-min="6" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D01 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Fechamento</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">Você saiu do "acho que cabe" para uma conta que dá para fazer de cabeça e conferir com duas medidas. Essa conta é a base das próximas cinco aulas.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>No disco, o Parquet guarda cada coluna separada e comprimida.</li>
+      <li>Na memória, cada valor ocupa o tamanho fixo do seu dtype, sem compressão.</li>
+      <li>Uma coluna ocupa linhas &times; bytes por valor: 23,7 MB para cada coluna de 8 bytes deste arquivo.</li>
+      <li>O <code>tracemalloc</code> não vê a memória do Arrow; use <code>memory_usage(deep=True)</code> e <code>ru_maxrss</code>.</li>
+      <li>O pico só sobe, então cada medição precisa do seu próprio processo.</li>
+    </ol>
+
+    <h2>Teste-se</h2>
+    <p>Responda sem voltar no texto. Errar aqui é útil: mostra o que vale reler antes da próxima aula.</p>
+
+    <div class="predict" data-predict="d01-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. Um arquivo tem 10 milhões de linhas e 4 colunas <code>float64</code>. Quanto o DataFrame ocupa na memória, aproximadamente?</p>
+      <p>2. Por que o pico do processo é maior que o tamanho do DataFrame pronto?</p>
+      <p>3. Por que uma coluna de texto com um caractere por linha ocupa mais que uma coluna de 8 bytes?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. 10.000.000 &times; 8 &times; 4 = 320.000.000 bytes, ou 320 MB, mais o índice.</p>
+        <p>2. Porque, durante a leitura, os dados existem em mais de uma forma ao mesmo tempo (comprimidos, descomprimidos, DataFrame sendo montado), e porque o próprio Python com as bibliotecas importadas já ocupa uns 100 MB.</p>
+        <p>3. Porque, além do caractere, cada linha guarda um número de 8 bytes que marca onde o texto começa.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <p>Treine em voz alta, com as suas palavras e os seus números. Os pontos-chave estão em inglês, porque é assim que você vai falar.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"How much memory will this Parquet file use in pandas?"</h2><span class="ex-kind">memória</span></div>
+      <ul>
+        <li>It depends on the column types, not on the file size. Parquet is columnar and compressed on disk; in memory each value takes its full width.</li>
+        <li>Estimate it as rows times bytes per value, column by column: 8 bytes for float64 and int64, 4 for int32.</li>
+        <li>Give your number: a 50 MB file with 3 million rows became a 418 MB DataFrame, and the process peaked above 1 GB while reading.</li>
+        <li>Then measure: <code>memory_usage(deep=True)</code> for the DataFrame, and the process peak for the read.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"How do you measure the memory of a data job?"</h2><span class="ex-kind">memória</span></div>
+      <ul>
+        <li>Two numbers: the size of the result and the peak of the process. The peak is what kills a job.</li>
+        <li><code>tracemalloc</code> only sees Python's allocator, so it misses memory allocated by Arrow, Polars or other native libraries.</li>
+        <li>The peak (<code>ru_maxrss</code>) never goes down, so each scenario runs in its own process.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Próxima aula &mdash; D02: ler menos e escolher tipos</div>
+      <p>Agora que você sabe calcular o custo de cada coluna, a próxima pergunta é como diminuí-lo sem perder informação: ler só as colunas certas, escolher tipos menores e conhecer os dois casos em que um tipo menor estraga os dados sem avisar.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/11</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D01</div>
+          <div class="lh-n">Do disco para a memória</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale01.py<span class="rs">o arquivo que você entrega</span></span></li>
+        <li><span class="res-static">exercises/data-at-scale/data/<span class="rs">o Parquet e a tabela de zonas, fora do Git</span></span></li>
+      </ul>
+      <h3>Dados</h3>
+      <ul>
+        <li><a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page" target="_blank" rel="noopener">TLC Trip Record Data<span class="rs">nyc.gov · os arquivos mensais e a tabela de zonas</span></a></li>
+        <li><a href="https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf" target="_blank" rel="noopener">Data dictionary, yellow taxi<span class="rs">nyc.gov · o que cada coluna e cada código significa</span></a></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://parquet.apache.org/docs/file-format/" target="_blank" rel="noopener">File format<span class="rs">Apache Parquet · row groups, colunas e metadados</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/scale.html" target="_blank" rel="noopener">Scaling to large datasets<span class="rs">pandas · colunas, tipos e chunks</span></a></li>
+        <li><a href="https://docs.python.org/3/library/resource.html" target="_blank" rel="noopener">resource<span class="rs">docs.python.org · getrusage e ru_maxrss</span></a></li>
+        <li><a href="https://docs.python.org/3/library/tracemalloc.html" target="_blank" rel="noopener">tracemalloc<span class="rs">docs.python.org · o que ele rastreia</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

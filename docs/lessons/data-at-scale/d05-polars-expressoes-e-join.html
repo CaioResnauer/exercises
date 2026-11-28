@@ -1,0 +1,982 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polars: expressões e join</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D05" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="3">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D05 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">03 min &middot; pré-requisito: a D04</div>
+  <div class="prose">
+    <p class="lead">Da D02 à D04, você leu, agregou e juntou o mês inteiro no pandas. Nesta aula, as mesmas perguntas mudam de ferramenta. O Polars é uma alternativa ao pandas com dois diferenciais: usa todos os núcleos do processador e consegue montar um plano antes de executar, do jeito que o Spark faz.</p>
+
+    <p>Esta aula apresenta o primeiro jeito de usar o Polars, o <em>eager</em>, em que cada linha de código roda na hora, como no pandas. O segundo jeito, o <em>lazy</em>, é a D06. Separar os dois é de propósito: primeiro você se acostuma com a forma de escrever, depois com a forma de executar.</p>
+
+    <p>A maior mudança não é de sintaxe, é de ideia. No pandas, você pega uma coluna e faz uma conta com ela. No Polars, você escreve uma <strong>expressão</strong>, que descreve a conta, e entrega a descrição para o Polars executar. A aula vai devagar nessa ideia, porque ela volta inteira na D06 e no Spark.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>explicar o que é uma expressão e em que contextos ela roda;</li>
+      <li>traduzir para o Polars o <code>groupby</code>, o <code>transform</code> e o <code>merge</code> das aulas anteriores;</li>
+      <li>dizer o que muda nos nulos, no texto <code>N/A</code>, na ordem dos grupos e no tipo das contagens;</li>
+      <li>medir a memória do Polars sem cair na armadilha da unidade.</li>
+    </ul>
+
+    <h2>O mapa da aula</h2>
+    <ol>
+      <li>Relembrando e palavras novas (atividades 02 e 03);</li>
+      <li>O nulo que não vira float (04);</li>
+      <li>Expressões, no exemplo pequeno e no arquivo real (05 e 06);</li>
+      <li><code>.over()</code> e o join (07 e 08);</li>
+      <li>Medir memória (09);</li>
+      <li>Armadilhas, limites, exercícios e fechamento (10 a 13).</li>
+    </ol>
+
+    <p><strong>Tempo estimado:</strong> cerca de 1 h 15 min de leitura e 25 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale05.py</code>. O Polars já está instalado: ele entrou no <code>requirements.txt</code> da D01.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="lab" data-title="Relembrando a D04" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-lab">Relembrando</span><span class="dot"></span><span>Aula D05 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Relembrando a D04</h1>
+  <div class="act-meta">04 min &middot; responda antes de olhar</div>
+  <div class="prose">
+    <p class="lead">Três perguntas de memória. As três voltam hoje, no Polars, e duas delas com uma resposta diferente.</p>
+
+    <div class="predict" data-predict="d05-r0">
+      <div class="predict-title">Relembrando</div>
+      <p>1. Quais são as três defesas de um merge de fatos com dimensão, e o que cada uma pega?</p>
+      <p>2. Por que 11.967 corridas ficaram "sem borough" no merge com as zonas?</p>
+      <p>3. Um <code>left</code> merge deixou a coluna <code>zone_id</code> como <code>float64</code>. Por quê?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. <code>how="left"</code> pega a chave que falta na dimensão; <code>validate="many_to_one"</code> pega a chave repetida; o <code>assert</code> de contagem pega qualquer mudança no número de linhas.</p>
+        <p>2. Porque o borough da zona 265 é o texto <code>N/A</code>, que o <code>read_csv</code> do pandas transforma em nulo por padrão.</p>
+        <p>3. Porque a corrida sem par recebeu <code>NaN</code>, e uma coluna de inteiros do NumPy não guarda <code>NaN</code>: a coluna inteira virou <code>float64</code>.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D05 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Os termos do Polars que esta aula usa. Os de execução, como plano e otimizador, ficam para a D06.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Arrow</strong></td><td>Um formato padrão de guardar colunas na memória. O Polars trabalha direto nele.</td><td>O nulo guardado num mapa de bits, sem trocar o tipo.</td></tr>
+          <tr><td><strong>Eager</strong></td><td>Cada linha de código executa na hora em que roda. É o modo do pandas, e um dos modos do Polars.</td><td><code>pl.read_parquet</code> lê o arquivo imediatamente.</td></tr>
+          <tr><td><strong>Expressão</strong></td><td>A descrição de uma conta sobre colunas. Sozinha, não calcula nada.</td><td><code>pl.col("fare").mean()</code>.</td></tr>
+          <tr><td><strong>Contexto</strong></td><td>O lugar onde uma expressão roda, e que decide o formato do resultado.</td><td><code>select</code>, <code>with_columns</code>, <code>filter</code>, <code>group_by().agg</code>.</td></tr>
+          <tr><td><strong><code>pl.col</code></strong></td><td>A expressão mais simples: "a coluna com este nome".</td><td><code>pl.col("tip_amount")</code>.</td></tr>
+          <tr><td><strong><code>alias</code></strong></td><td>Dá nome à coluna que a expressão produz. Faz o papel do nome na named aggregation.</td><td><code>.alias("avg_fare")</code>.</td></tr>
+          <tr><td><strong><code>pl.len()</code></strong></td><td>O número de linhas do grupo. É o <code>size</code> do pandas.</td><td><code>pl.len().alias("trips")</code>.</td></tr>
+          <tr><td><strong><code>.over()</code></strong></td><td>Calcula uma expressão por grupo e devolve o resultado em cada linha. É o <code>transform</code> do pandas.</td><td><code>pl.col("fare").mean().over("pickup_zone")</code>.</td></tr>
+          <tr><td><strong>null e NaN</strong></td><td>No Polars, são coisas diferentes: null é "não tem valor"; NaN é um número de ponto flutuante inválido, como 0 &divide; 0.</td><td>A média que vira <code>NaN</code> na atividade 10.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="lab" data-title="Mão na massa: o nulo que não vira float" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-lab">Mão na massa</span><span class="dot"></span><span>Aula D05 &middot; Atividade 04</span></div>
+  <h1 class="act-title">O nulo que não vira float</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">Na D02, <code>passenger_count</code> chegou no pandas como <code>float64</code> por causa dos 140.162 nulos, embora o arquivo guarde a coluna como <code>int64</code>. Agora as mesmas duas colunas são lidas pelo Polars.</p>
+
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import polars as pl
+
+PATH = "data/yellow_tripdata_2024-01.parquet"
+
+dropoffs = pl.read_parquet(PATH, columns=["DOLocationID", "passenger_count"])
+print(dropoffs.schema)
+print(dropoffs.null_count())</code></pre>
+</div>
+
+    <div class="predict" data-predict="d05-p1">
+      <div class="predict-title">Prever antes de rodar</div>
+      <p>Que tipo o Polars vai mostrar para <code>passenger_count</code>? E quantos nulos?</p>
+      <textarea placeholder="o tipo e o número de nulos"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal>Revelar a saída</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <div style="margin-top:18px">
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b></span><button class="copy">Copiar</button></div>
+  <pre><code>Schema({'DOLocationID': Int32, 'passenger_count': Int64})
+shape: (1, 2)
+┌──────────────┬─────────────────┐
+│ DOLocationID ┆ passenger_count │
+│ ---          ┆ ---             │
+│ u32          ┆ u32             │
+╞══════════════╪═════════════════╡
+│ 0            ┆ 140162          │
+└──────────────┴─────────────────┘</code></pre>
+</div>
+        </div>
+        <p style="margin-top:16px">Continua inteiro: <code>Int64</code>, com os mesmos 140.162 nulos. Nenhum tipo foi trocado.</p>
+      </div>
+    </div>
+
+    <h2>Por que aqui o tipo não muda</h2>
+    <p>O Polars guarda as colunas no formato Arrow. Nele, cada coluna tem, ao lado dos valores, um <strong>mapa de bits</strong>: um bit por linha, dizendo se aquela posição tem valor ou não. O nulo não precisa de um valor especial, como o <code>NaN</code>, então o tipo inteiro serve.</p>
+    <p>É a mesma ideia do <code>"Int8"</code> anulável da D02, com uma diferença de custo: a máscara do pandas usava 1 byte por linha, e o mapa de bits do Arrow usa 1 bit. Para 2.964.624 linhas, são uns 0,4 MB, contra os 3,0 MB da máscara.</p>
+    <p>Repare também no que não aparece na saída: índice. Um DataFrame do Polars é só colunas, sem rótulos de linha. O encaixe pelo índice, que produziu os <code>NaN</code> silenciosos da D03, não existe aqui.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No Polars, nulo é marcado num mapa de bits ao lado dos valores, então uma coluna inteira com nulos continua inteira; e não existe índice.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="Expressões: descrever antes de calcular" data-min="10" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D05 &middot; Atividade 05</span></div>
+  <h1 class="act-title">Expressões: descrever antes de calcular</h1>
+  <div class="act-meta">10 min</div>
+  <div class="prose">
+    <p class="lead">Esta é a ideia central do Polars. Com ela clara, o resto da aula é tradução.</p>
+
+    <h2>O resumo por zona, nas seis corridas</h2>
+    <p>As mesmas seis corridas da D03, e o mesmo resumo da atividade 04 de lá:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import polars as pl
+
+trips = pl.DataFrame({
+    "trip_id":      [1, 2, 3, 4, 5, 6],
+    "pickup_zone":  [132, 161, 161, 237, 132, 161],
+    "payment_type": [1, 2, 1, 1, 1, 1],
+    "passengers":   [1, 2, None, 1, 3, 1],
+    "fare":         [70.00, 15.60, 12.10, 9.30, 70.00, 18.20],
+    "tip":          [15.00, 0.00, 3.00, 2.50, 10.00, 4.00],
+})
+
+summary = (
+    trips
+    .group_by("pickup_zone")
+    .agg(
+        pl.len().alias("trips"),
+        pl.col("fare").mean().alias("avg_fare"),
+        pl.col("tip").sum().alias("total_tip"),
+    )
+    .sort("pickup_zone")
+)
+print(summary)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>shape: (3, 4)
+┌─────────────┬───────┬──────────┬───────────┐
+│ pickup_zone ┆ trips ┆ avg_fare ┆ total_tip │
+│ ---         ┆ ---   ┆ ---      ┆ ---       │
+│ i64         ┆ u32   ┆ f64      ┆ f64       │
+╞═════════════╪═══════╪══════════╪═══════════╡
+│ 132         ┆ 2     ┆ 70.0     ┆ 25.0      │
+│ 161         ┆ 3     ┆ 15.3     ┆ 7.0       │
+│ 237         ┆ 1     ┆ 9.3      ┆ 2.5       │
+└─────────────┴───────┴──────────┴───────────┘</div>
+</div>
+
+    <p>A tabela é a mesma da D03: 2 corridas e 70,0 no JFK, 3 corridas e 15,3 na zona 161, 1 corrida e 9,3 na 237. Três diferenças na forma:</p>
+    <ul>
+      <li>a zona continua sendo uma coluna, <code>pickup_zone</code>. Não existe índice para ela virar;</li>
+      <li>o <code>sort</code> no fim está ali de propósito. O Polars não garante a ordem dos grupos, e a atividade 10 mostra o que acontece sem ele;</li>
+      <li>cada coluna do resultado é uma expressão com <code>alias</code>, em vez de uma tupla com nome.</li>
+    </ul>
+
+    <h2>O que é uma expressão</h2>
+    <p>Olhe a expressão sozinha, fora de qualquer DataFrame:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import polars as pl
+
+expr = (
+    pl.col("tip_amount") - pl.col("tip_amount").mean().over("payment_type")
+).alias("tip_minus_type_avg")
+
+print(type(expr).__name__)
+print(expr)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>Expr
+[(col("tip_amount")) - (col("tip_amount").mean().over([col("payment_type")]))].alias("tip_minus_type_avg")</div>
+</div>
+
+    <p>Nenhum número foi calculado. Não existe nem tabela com uma coluna <code>tip_amount</code> neste código. O que o Python guardou foi um objeto <code>Expr</code>, e o <code>print</code> mostra a descrição dele: "a gorjeta menos a média da gorjeta por forma de pagamento, com o nome <code>tip_minus_type_avg</code>".</p>
+    <p>Uma expressão só vira número quando você a entrega a um <strong>contexto</strong>, e o contexto decide a forma do resultado:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>contexto</th><th>o que faz com a expressão</th><th>linhas no resultado</th></tr></thead>
+        <tbody>
+          <tr><td><code>select(...)</code></td><td>calcula e devolve só as colunas pedidas</td><td>depende da expressão</td></tr>
+          <tr><td><code>with_columns(...)</code></td><td>calcula e acrescenta como coluna nova</td><td>as mesmas da tabela</td></tr>
+          <tr><td><code>filter(...)</code></td><td>usa a expressão como condição para manter linhas</td><td>as que passam</td></tr>
+          <tr><td><code>group_by(...).agg(...)</code></td><td>calcula uma vez por grupo</td><td>uma por grupo</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Uma expressão é como uma fórmula de planilha escrita num papel, sem célula: <code>=MÉDIA(tarifa)</code> descreve uma conta, mas ainda não é um número. Colada na célula de total, embaixo da coluna, ela dá um valor só. Colada numa tabela dinâmica, dá um valor por grupo. A fórmula é a mesma; quem decide a forma do resultado é o lugar onde ela é colada.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> a planilha calcula as células uma por uma, na ordem em que precisa. O Polars recebe todas as expressões de um contexto juntas e calcula as que não dependem umas das outras ao mesmo tempo, em núcleos diferentes do processador. É daí que vem boa parte da velocidade dele.</p>
+    </div>
+
+    <h2>A tradução do pandas</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>pandas</th><th>Polars</th></tr></thead>
+        <tbody>
+          <tr><td><code>df[df["x"] != 0]</code></td><td><code>df.filter(pl.col("x") != 0)</code></td></tr>
+          <tr><td><code>trips=("fare", "size")</code></td><td><code>pl.len().alias("trips")</code></td></tr>
+          <tr><td><code>avg_fare=("fare", "mean")</code></td><td><code>pl.col("fare").mean().alias("avg_fare")</code></td></tr>
+          <tr><td><code>df["new"] = ...</code></td><td><code>df.with_columns(... .alias("new"))</code></td></tr>
+          <tr><td>a chave vira índice</td><td>a chave continua coluna</td></tr>
+          <tr><td>grupos em ordem de chave</td><td>ordem <strong>não garantida</strong>: use <code>sort</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Uma expressão descreve uma conta sobre colunas sem calcular nada; o contexto em que ela é usada (<code>select</code>, <code>with_columns</code>, <code>filter</code>, <code>agg</code>) calcula e decide a forma do resultado.</p>
+    </div>
+
+    <div class="predict" data-predict="d05-c1">
+      <div class="predict-title">Pare e confira</div>
+      <p>A expressão <code>pl.col("fare").mean()</code> é usada duas vezes nas seis corridas: dentro de <code>select(...)</code> e dentro de <code>group_by("pickup_zone").agg(...)</code>. Quantas linhas tem cada resultado, e com que valores?</p>
+      <textarea placeholder="linhas e valores de cada um"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">No <code>select</code>, uma linha: a média das seis tarifas, 195,20 &divide; 6 = 32,53. No <code>agg</code>, três linhas, uma por zona: 70,0, 15,3 e 9,3. A mesma expressão, dois contextos, dois formatos.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="video" data-title="No arquivo real: filter, group_by e agg" data-min="5" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D05 &middot; Atividade 06</span></div>
+  <h1 class="act-title">No arquivo real: <code>filter</code>, <code>group_by</code> e <code>agg</code></h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">O exemplo da gorjeta por forma de pagamento, da D03, agora em Polars e sem a forma de pagamento 0.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">by_type = pl.read_parquet(PATH, columns=["payment_type", "tip_amount"])
+
+summary = (
+    by_type
+    .filter(pl.col("payment_type") != 0)
+    .group_by("payment_type")
+    .agg(
+        pl.len().alias("trips"),
+        pl.col("tip_amount").mean().round(2).alias("avg_tip"),
+    )
+    .sort("payment_type")
+)
+print(summary)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>shape: (4, 3)
+┌──────────────┬─────────┬─────────┐
+│ payment_type ┆ trips   ┆ avg_tip │
+│ ---          ┆ ---     ┆ ---     │
+│ i64          ┆ u32     ┆ f64     │
+╞══════════════╪═════════╪═════════╡
+│ 1            ┆ 2319046 ┆ 4.17    │
+│ 2            ┆ 439191  ┆ 0.0     │
+│ 3            ┆ 19597   ┆ 0.01    │
+│ 4            ┆ 46628   ┆ 0.04    │
+└──────────────┴─────────┴─────────┘</div>
+</div>
+
+    <p>Os números são os da D03: 2.319.046 corridas no cartão, com gorjeta média de 4,17; 0,0 no dinheiro, que não registra gorjeta. Leia o código de cima para baixo, como uma receita:</p>
+    <ol>
+      <li><strong><code>filter</code>:</strong> fica com as linhas em que <code>payment_type</code> é diferente de 0;</li>
+      <li><strong><code>group_by</code>:</strong> divide por forma de pagamento;</li>
+      <li><strong><code>agg</code>:</strong> duas expressões, a contagem e a média arredondada, cada uma com o seu nome;</li>
+      <li><strong><code>sort</code>:</strong> garante a ordem do resultado.</li>
+    </ol>
+    <p>Os parênteses em volta de tudo são só para o Python aceitar uma linha por método. É o estilo comum no Polars, e facilita comentar ou tirar um passo.</p>
+    <p>Repare no tipo de <code>trips</code>: <code>u32</code>, um inteiro sem sinal. A atividade 10 mostra por que isso importa.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No Polars, um pipeline é uma sequência de contextos encadeados, lida de cima para baixo, e o resultado só tem ordem se você pedir.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="video" data-title=".over(): o transform do Polars" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D05 &middot; Atividade 07</span></div>
+  <h1 class="act-title"><code>.over()</code>: o <code>transform</code> do Polars</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Na D03, "comparar cada linha com o próprio grupo" era <code>groupby(...).transform(...)</code>. No Polars, é uma expressão comum com <code>.over(chave)</code> no fim, usada num contexto que mantém as linhas.</p>
+
+    <h2>Nas seis corridas</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">with_avg = trips.with_columns(
+    pl.col("fare").mean().over("pickup_zone").alias("zone_avg_fare"),
+)
+print(with_avg)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>shape: (6, 4)
+┌─────────┬─────────────┬──────┬───────────────┐
+│ trip_id ┆ pickup_zone ┆ fare ┆ zone_avg_fare │
+│ ---     ┆ ---         ┆ ---  ┆ ---           │
+│ i64     ┆ i64         ┆ f64  ┆ f64           │
+╞═════════╪═════════════╪══════╪═══════════════╡
+│ 1       ┆ 132         ┆ 70.0 ┆ 70.0          │
+│ 2       ┆ 161         ┆ 15.6 ┆ 15.3          │
+│ 3       ┆ 161         ┆ 12.1 ┆ 15.3          │
+│ 4       ┆ 237         ┆ 9.3  ┆ 9.3           │
+│ 5       ┆ 132         ┆ 70.0 ┆ 70.0          │
+│ 6       ┆ 161         ┆ 18.2 ┆ 15.3          │
+└─────────┴─────────────┴──────┴───────────────┘</div>
+</div>
+
+    <p>Compare com a figura da atividade 09 da D03: a mesma coluna, 70,0, 15,3, 15,3, 9,3, 70,0, 15,3. A expressão <code>pl.col("fare").mean()</code> é a mesma da atividade 05. O <code>.over("pickup_zone")</code> diz "calcule por zona e devolva em cada linha", e o <code>with_columns</code> acrescenta o resultado como coluna. Seis linhas entram, seis saem.</p>
+
+    <div class="callout next">
+      <div class="callout-title">Você já escreveu isso em SQL</div>
+      <p>É a window function: <code>AVG(fare) OVER (PARTITION BY pickup_zone)</code>. Até o nome é o mesmo, <em>over</em>. A aula de window functions da fase 1 usa exatamente essa forma, e o Spark também tem uma função de janela com o mesmo desenho.</p>
+    </div>
+
+    <h2>No arquivo real</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">with_avg = by_type.with_columns(
+    (pl.col("tip_amount") - pl.col("tip_amount").mean().over("payment_type"))
+    .alias("tip_minus_type_avg")
+)
+print(with_avg.shape)
+print(with_avg.head(3))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>(2964624, 3)
+shape: (3, 3)
+┌──────────────┬────────────┬────────────────────┐
+│ payment_type ┆ tip_amount ┆ tip_minus_type_avg │
+│ ---          ┆ ---        ┆ ---                │
+│ i64          ┆ f64        ┆ f64                │
+╞══════════════╪════════════╪════════════════════╡
+│ 2            ┆ 0.0        ┆ -0.002296          │
+│ 1            ┆ 3.75       ┆ -0.419671          │
+│ 1            ┆ 3.0        ┆ -1.169671          │
+└──────────────┴────────────┴────────────────────┘</div>
+</div>
+
+    <p>O <code>(2964624, 3)</code> confirma: uma linha por corrida, uma coluna nova. E o <code>-0.002296</code> da primeira linha é o mesmo fenômeno do <code>-0.00</code> da D03: a gorjeta média em dinheiro é 0,0023, e uma gorjeta zero fica um pouco abaixo dela. Aqui você vê mais casas decimais porque o Polars não arredondou.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>.over(chave)</code> transforma qualquer expressão de agregação num valor por linha, como o <code>transform</code> do pandas e a window function do SQL.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="video" data-title="join: o mesmo contrato, outro N/A" data-min="8" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D05 &middot; Atividade 08</span></div>
+  <h1 class="act-title"><code>join</code>: o mesmo contrato, outro <code>N/A</code></h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">O <code>join</code> do Polars tem as mesmas defesas do <code>merge</code> da D04, com nomes um pouco diferentes. A surpresa está em outro lugar: na leitura do CSV.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">dropoffs = pl.read_parquet(PATH, columns=["DOLocationID"])
+
+for label, zones in [("default    ", pl.read_csv("data/taxi_zone_lookup.csv")),
+                     ("null_values", pl.read_csv("data/taxi_zone_lookup.csv", null_values="N/A"))]:
+    joined = dropoffs.join(
+        zones.select("LocationID", "Borough"),
+        left_on="DOLocationID",
+        right_on="LocationID",
+        how="left",
+        validate="m:1",
+    )
+    print(label, "| rows:", joined.height,
+          "| null Borough:", joined["Borough"].null_count(),
+          "| Borough == 'N/A':", (joined["Borough"] == "N/A").sum())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>default     | rows: 2964624 | null Borough: 0 | Borough == 'N/A': 11967
+null_values | rows: 2964624 | null Borough: 11967 | Borough == 'N/A': 0</div>
+</div>
+
+    <h2>As defesas, traduzidas</h2>
+    <ul>
+      <li><strong><code>how="left"</code></strong>: igual ao pandas. E, como no pandas, o padrão do <code>join</code> é <code>inner</code>;</li>
+      <li><strong><code>validate="m:1"</code></strong>: o <code>many_to_one</code> da D04, abreviado. Com uma chave repetida do lado direito, o Polars levanta <code>ComputeError</code>;</li>
+      <li><strong>a contagem</strong>: o <code>joined.height</code> no lugar do <code>len()</code>. As duas leituras mantêm as 2.964.624 linhas.</li>
+    </ul>
+
+    <h2>O <code>N/A</code> que o Polars não converte</h2>
+    <p>As duas linhas da saída usam a mesma tabela de zonas, lida de dois jeitos:</p>
+    <ul>
+      <li><strong>Leitura padrão:</strong> zero nulos em <code>Borough</code>, e 11.967 corridas com o texto <code>"N/A"</code>. O <code>pl.read_csv</code> só trata como nulo o campo vazio;</li>
+      <li><strong>Com <code>null_values="N/A"</code>:</strong> 11.967 nulos, como no pandas.</li>
+    </ul>
+    <p>O pandas converte por padrão e o Polars não. Nenhum dos dois está errado. O que dá errado é a migração: um pipeline sai do pandas para o Polars, e o relatório de "corridas sem borough" vai de 11.967 para zero, sem nenhum erro. Quem compara só o total de linhas não percebe.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Ao migrar um job</div>
+      <p>Antes de desligar a versão antiga, compare as duas saídas coluna por coluna: totais, contagem de nulos e contagem de valores distintos. As diferenças de comportamento entre bibliotecas aparecem aí, e quase nunca no número de linhas.</p>
+    </div>
+
+    <h2>E os tipos da chave?</h2>
+    <p><code>DOLocationID</code> é <code>Int32</code> no Parquet, e <code>LocationID</code> é <code>Int64</code> no CSV. O join funcionou porque o Polars converte os dois inteiros para um tipo comum. Com texto de um lado e número do outro, ele levanta <code>SchemaError</code>, como o pandas levanta <code>ValueError</code>: esse é o caso fácil, que aparece na hora.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>join</code> do Polars tem <code>how</code> e <code>validate="m:1"</code> como o pandas, mas o <code>pl.read_csv</code> não transforma <code>N/A</code> em nulo; numa migração, compare os nulos coluna por coluna.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="note" data-title="Medir memória no Polars" data-min="9" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D05 &middot; Atividade 09</span></div>
+  <h1 class="act-title">Medir memória no Polars</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">As medições da D01 continuam valendo, com três cuidados. Um é esperado. Os outros dois enganam fácil, e já enganaram uma versão anterior desta trilha.</p>
+
+    <h2>O <code>tracemalloc</code> não vê nada</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import resource
+import tracemalloc
+
+tracemalloc.start()
+trips = pl.read_parquet(PATH)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+
+print(f"tracemalloc peak   : {peak / 1e6:7.1f} MB")
+print(f"estimated_size     : {trips.estimated_size() / 1e6:7.1f} MB")
+print(f"process peak (RSS) : {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e6:7.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>tracemalloc peak   :     0.0 MB
+estimated_size     :   394.6 MB
+process peak (RSS) :   521.7 MB</div>
+</div>
+
+    <p>Se no pandas o <code>tracemalloc</code> via 1,9 MB dos 418 MB, no Polars ele vê zero. O motivo é o mesmo da D01, levado ao extremo: o Polars é escrito em Rust e aloca tudo fora do Python. As duas medidas certas continuam as mesmas, com uma troca de nome:</p>
+    <ul>
+      <li><code>estimated_size()</code> faz o papel do <code>memory_usage(deep=True)</code>: o tamanho da tabela;</li>
+      <li><code>ru_maxrss</code> continua sendo o pico do processo.</li>
+    </ul>
+
+    <h2>Comparando com o pandas</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>mês inteiro, 19 colunas</th><th>tabela</th><th>pico do processo</th></tr></thead>
+        <tbody>
+          <tr><td>pandas (D01)</td><td>418,0 MB</td><td>1.060,2 MB</td></tr>
+          <tr><td>Polars</td><td>394,6 MB</td><td>521,7 MB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Comece pelo pico, que é a diferença de verdade: ele cai pela metade. No pandas, a leitura passa pelo Arrow e depois converte tudo para o formato do NumPy, e por um instante as duas cópias existem juntas. O Polars já trabalha no Arrow e pula a conversão.</p>
+    <p>A coluna "tabela" pede cuidado. Nas 18 colunas numéricas e de data, o Polars guarda os mesmos bytes que o pandas, mais os mapas de bits dos nulos. A diferença de 23 MB está toda na única coluna de texto, <code>store_and_fwd_flag</code>, e ali o <code>estimated_size</code> engana:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">flag = pl.read_parquet(PATH, columns=["store_and_fwd_flag"])["store_and_fwd_flag"]
+as_arrow = flag.to_arrow(compat_level=pl.CompatLevel.newest())
+
+print(f"estimated_size: {flag.estimated_size() / 1e6:5.1f} MB")
+print(f"arrow type    : {as_arrow.type}")
+print(f"real buffers  : {as_arrow.nbytes / 1e6:5.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>estimated_size:   2.8 MB
+arrow type    : string_view
+real buffers  :  47.8 MB</div>
+</div>
+
+    <p>O <code>estimated_size</code> contou só os caracteres, um por linha preenchida. Mas o Polars guarda cada texto numa estrutura de 16 bytes por linha, chamada <em>string view</em>, e os buffers reais somam 47,8 MB, contra os 26,6 MB do pandas. Corrigindo essa coluna, a tabela do Polars fica um pouco <strong>maior</strong> que a do pandas. Uma estimativa é uma estimativa: quando a comparação importa, confira os buffers.</p>
+
+    <h2>A armadilha da unidade</h2>
+    <p>O <code>estimated_size</code> aceita uma unidade, e o atalho parece óbvio:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">FIVE = ["PULocationID", "payment_type", "trip_distance", "fare_amount", "tip_amount"]
+five = pl.read_parquet(PATH, columns=FIVE)
+
+print(f"estimated_size('mb')  : {five.estimated_size('mb'):6.1f}")
+print(f"estimated_size() / 1e6: {five.estimated_size() / 1e6:6.1f}")
+print(f"bytes                 : {five.estimated_size():,}")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>estimated_size('mb')  :  101.8
+estimated_size() / 1e6:  106.7
+bytes                 : 106,726,464</div>
+</div>
+
+    <p>Os mesmos 106.726.464 bytes, dois números. O <code>estimated_size("mb")</code> divide por 1024 &times; 1024 = 1.048.576, e não por 1.000.000. É o que se chama mebibyte (MiB). Toda esta trilha usa MB de 1.000.000 bytes, então, para comparar com o pandas, divida os bytes por <code>1e6</code>.</p>
+    <p>Com a unidade certa, as cinco colunas dos exercícios ocupam exatamente o mesmo no Polars e no pandas: 106,7 MB. Faz sentido: os mesmos tipos, os mesmos 8 bytes por valor. Uma versão anterior desta trilha comparou 101,8 contra 106,7 e concluiu que o Polars economizava memória. Era só a unidade.</p>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> o Polars guarda os mesmos dados em menos memória, porque o número dele é menor.</p>
+      <p><strong>Na verdade</strong>, com os mesmos tipos, o tamanho é praticamente o mesmo. A diferença de 4,6% é a diferença entre MiB e MB.</p>
+      <p><strong>Por quê:</strong> bibliotecas diferentes usam convenções diferentes. Antes de comparar dois números de memória, confira que eles estão na mesma unidade; o jeito mais seguro é comparar os bytes.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No Polars, meça a tabela com <code>estimated_size()</code> em bytes, sabendo que ele subestima colunas de texto, e o pico com <code>ru_maxrss</code>; o atalho <code>"mb"</code> usa 1024², e não 1.000.000.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="note" data-title="Armadilhas: os bugs que não levantam exceção" data-min="8" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D05 &middot; Atividade 10</span></div>
+  <h1 class="act-title">Os bugs que não levantam exceção</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">Trocar de biblioteca traz bugs novos, e quase todos aparecem só na comparação com a versão antiga. Primeiro, um exemplo pequeno para separar duas ideias que o pandas mistura.</p>
+
+    <h2>null e NaN não são a mesma coisa</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import polars as pl
+
+tip_pct = pl.Series("tip_pct", [20.0, None, float("nan"), 10.0])
+
+print(tip_pct.to_list())
+print("nulls:", tip_pct.null_count(), "| NaN:", tip_pct.is_nan().sum())
+print("polars mean:", tip_pct.mean())
+print("pandas mean:", tip_pct.to_pandas().mean())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>[20.0, None, nan, 10.0]
+nulls: 1 | NaN: 1
+polars mean: nan
+pandas mean: 15.0</div>
+</div>
+
+    <p>Quatro valores: 20, um nulo, um <code>NaN</code> e 10. O Polars conta um de cada, separados. Na média:</p>
+    <ul>
+      <li><strong>o Polars ignora o nulo, mas não o <code>NaN</code>.</strong> O <code>NaN</code> é um número, só que inválido, e qualquer conta com ele dá <code>NaN</code>. A média vira <code>nan</code>;</li>
+      <li><strong>o pandas trata os dois como ausentes</strong>, pula ambos e dá 15,0.</li>
+    </ul>
+
+    <h2>No arquivo real</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+trips = pl.read_parquet(PATH, columns=["PULocationID", "fare_amount", "tip_amount"])
+
+# 1. group_by order is not stable
+for run in range(3):
+    print("run", run, trips.group_by("PULocationID").agg(pl.len()).head(3)["PULocationID"].to_list())
+
+# 2. NaN and inf in a mean: same data, two answers
+tip_pct = trips.select((pl.col("tip_amount") / pl.col("fare_amount") * 100).alias("tip_pct"))
+print("polars mean:", tip_pct["tip_pct"].mean(), "| NaN rows:", tip_pct["tip_pct"].is_nan().sum())
+print("pandas mean:", tip_pct.to_pandas()["tip_pct"].mean())
+
+# 3. pl.len() is an unsigned integer
+per_zone = trips.group_by("PULocationID").agg(pl.len().alias("trips"))
+print("trips dtype:", per_zone.schema["trips"])
+print(per_zone.with_columns((pl.col("trips") - 100_000).alias("trips_vs_100k"))
+      .sort(["trips", "PULocationID"]).head(2))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>run 0 [4, 49, 194]
+run 1 [143, 37, 138]
+run 2 [146, 135, 10]
+polars mean: nan | NaN rows: 867
+pandas mean: inf
+trips dtype: UInt32
+shape: (2, 3)
+┌──────────────┬───────┬───────────────┐
+│ PULocationID ┆ trips ┆ trips_vs_100k │
+│ ---          ┆ ---   ┆ ---           │
+│ i32          ┆ u32   ┆ u32           │
+╞══════════════╪═══════╪═══════════════╡
+│ 44           ┆ 1     ┆ 4294867297    │
+│ 105          ┆ 1     ┆ 4294867297    │
+└──────────────┴───────┴───────────────┘</div>
+</div>
+
+    <p>Três problemas, um por bloco do código:</p>
+    <ol>
+      <li><strong>A ordem dos grupos muda a cada execução.</strong> Três execuções, três respostas diferentes para "os três primeiros grupos". O Polars agrupa em paralelo e devolve os grupos na ordem em que os núcleos terminam;</li>
+      <li><strong>A mesma média, duas respostas erradas.</strong> A "% de gorjeta" divide a gorjeta pela tarifa. Nas 867 corridas com tarifa e gorjeta zero, 0 &divide; 0 dá <code>NaN</code>; nas com tarifa zero e alguma gorjeta, dá infinito. O Polars devolve <code>nan</code>, porque o <code>NaN</code> contamina a soma. O pandas pula o <code>NaN</code> e devolve <code>inf</code>, porque o infinito não é ausente;</li>
+      <li><strong>Contagem sem sinal.</strong> O <code>pl.len()</code> devolve <code>UInt32</code>, que não tem números negativos. Na zona com 1 corrida, 1 &minus; 100.000 deveria dar &minus;99.999, e dá 4.294.867.297: o valor dá a volta, como o <code>int8</code> da D02.</li>
+    </ol>
+
+    <h2>O checklist completo</h2>
+    <div class="traps">
+      <div class="trap">
+        <h3><code>head()</code> depois de <code>group_by</code> sem <code>sort</code></h3>
+        <p>Um "top 5" sem <code>sort</code>, ou um teste que compara com uma saída gravada, falha de vez em quando, que é o pior jeito de falhar. Use <code>sort</code>, ou <code>maintain_order=True</code> no <code>group_by</code> se você precisa da ordem de chegada.</p>
+      </div>
+      <div class="trap">
+        <h3><code>NaN</code> não é nulo</h3>
+        <p>Divisões por zero geram <code>NaN</code> e infinito, e o Polars não pula o <code>NaN</code> na média. Filtre <code>fare_amount &gt; 0</code> antes de dividir, ou troque <code>NaN</code> por nulo com <code>fill_nan(None)</code>.</p>
+      </div>
+      <div class="trap">
+        <h3>Contagem sem sinal</h3>
+        <p>Converta o resultado de <code>pl.len()</code> para <code>Int64</code> antes de qualquer subtração, como "variação entre dois meses" ou "corridas abaixo da meta".</p>
+      </div>
+      <div class="trap">
+        <h3><code>N/A</code> que deixou de ser nulo</h3>
+        <p>Mesmo CSV: 11.967 nulos no pandas, zero no Polars (atividade 08). O relatório migrado "melhora" sozinho.</p>
+      </div>
+      <div class="trap">
+        <h3><code>validate</code> esquecido</h3>
+        <p>Como no pandas, o join não confere a chave se você não pedir. A linha repetida do JFK multiplica as corridas do mesmo jeito.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="video" data-title="Quando isso NÃO ajuda" data-min="5" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D05 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Quando isso NÃO ajuda</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">Trocar o pandas pelo Polars não é sempre a resposta certa. Quatro situações em que a troca não paga.</p>
+
+    <h2>Quando o próximo passo exige pandas</h2>
+    <p>Muitas bibliotecas de gráficos, estatística e machine learning esperam um DataFrame do pandas. Converter tem custo:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import time
+
+start = time.perf_counter()
+as_pandas = pl.read_parquet(PATH).to_pandas()
+print(f"to_pandas of the full month: {time.perf_counter() - start:.2f}s")
+
+summary = pl.read_parquet(PATH, columns=["PULocationID"]).group_by("PULocationID").agg(pl.len())
+start = time.perf_counter()
+small = summary.to_pandas()
+print(f"to_pandas of the 260-row summary: {(time.perf_counter() - start) * 1000:.1f} ms")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>to_pandas of the full month: 0.81s
+to_pandas of the 260-row summary: 1.0 ms</div>
+</div>
+
+    <p>Converter o mês inteiro custou 0,81 s, mais que muitos pipelines inteiros desta trilha. Converter o resumo de 260 linhas custou 1 milissegundo. A regra: faça o trabalho pesado no Polars e converta só o resultado pequeno.</p>
+
+    <h2>Quando o dado é pequeno</h2>
+    <p>Com as 265 linhas da tabela de zonas, qualquer ferramenta responde em microssegundos. Ali, a pergunta certa é qual código a equipe consegue ler e manter.</p>
+
+    <h2>Quando o modo eager lê tudo de qualquer jeito</h2>
+    <p>No modo eager, o Polars faz exatamente o que você escreve, na ordem em que escreve. Se você lê as 19 colunas e filtra depois, ele lê as 19 colunas e filtra depois, como o pandas. A velocidade vem dos núcleos, não de evitar trabalho. Evitar trabalho é o assunto da D06.</p>
+
+    <h2>Quando o dado já mora num banco</h2>
+    <p>Se a pergunta é um <code>GROUP BY</code> sobre milhões de linhas que estão no S3 ou num banco, escrever SQL no Athena, ou no próprio banco, leva o processamento até o dado, em vez de trazer o dado até o seu Python.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O Polars eager ganha nos núcleos, não em evitar trabalho; converter de volta para pandas custa caro, então converta só o resultado pequeno.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 12 ==================== -->
+<article class="act" id="a12" data-kind="lab" data-title="Hora da prática: S5.1 a S5.3 e entrega" data-min="25" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D05 &middot; Atividade 12</span></div>
+  <h1 class="act-title">Exercícios S5.1 a S5.3 e entrega</h1>
+  <div class="act-meta">25 min &middot; arquivo <code>exercises/data-at-scale/scale05.py</code></div>
+  <div class="prose">
+    <p class="lead">Os três exercícios refazem em Polars coisas que você já fez em pandas. As saídas que você guardou em comentário nas aulas anteriores são o gabarito: os números têm que bater.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S5.1</span><h2>Resumo por zona de embarque, em Polars</h2><span class="ex-kind">modificar</span></div>
+      <p>Parta do código das seis corridas da atividade 05. Troque a tabela pequena pelo arquivo real, lido só com as colunas necessárias, e monte o mesmo resumo do S3.1: <code>trips</code>, <code>avg_fare</code>, <code>total_tip</code> e <code>avg_distance</code> por <code>PULocationID</code>. Mostre as cinco zonas com mais corridas e prove com um <code>assert</code> que a soma de <code>trips</code> é o número de linhas.</p>
+      <p>Antes de rodar, preveja num comentário: se você trocar o <code>sort</code> por um <code>head(5)</code> direto e rodar três vezes, recebe as mesmas cinco zonas?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— top 5 com sort, e três execuções sem sort</span></span><button class="copy">Copiar</button></div>
+  <pre><code>shape: (5, 5)
+┌──────────────┬────────┬───────────┬───────────┬──────────────┐
+│ PULocationID ┆ trips  ┆ avg_fare  ┆ total_tip ┆ avg_distance │
+│ ---          ┆ ---    ┆ ---       ┆ ---       ┆ ---          │
+│ i32          ┆ u32    ┆ f64       ┆ f64       ┆ f64          │
+╞══════════════╪════════╪═══════════╪═══════════╪══════════════╡
+│ 132          ┆ 145240 ┆ 59.403121 ┆ 1.2873e6  ┆ 15.493778    │
+│ 161          ┆ 143471 ┆ 15.206993 ┆ 441550.59 ┆ 2.562731     │
+│ 237          ┆ 142708 ┆ 12.176192 ┆ 369520.88 ┆ 1.698221     │
+│ 236          ┆ 136465 ┆ 12.713956 ┆ 360595.81 ┆ 1.847222     │
+│ 162          ┆ 106717 ┆ 14.785921 ┆ 322253.11 ┆ 2.231501     │
+└──────────────┴────────┴───────────┴───────────┴──────────────┘
+head(5) without sort, run 0 [28, 54, 191, 177, 257]
+head(5) without sort, run 1 [152, 96, 69, 27, 176]
+head(5) without sort, run 2 [60, 203, 146, 64, 186]</code></pre>
+</div>
+          <p>Os mesmos números do S3.1. O <code>1.2873e6</code> é só a formatação da tabela; o valor é 1.287.335,09. Sem o <code>sort</code>, a resposta à previsão é não: cada execução devolveu cinco zonas diferentes.</p>
+          <p>Onde escorregam: comparar a tabela do Polars com a do pandas a olho, em vez de comparar os valores; e esquecer que <code>trips</code> é <code>UInt32</code> se o próximo passo for uma subtração.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S5.2</span><h2>O join com as zonas, nos dois jeitos de ler o CSV</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Refaça o S4.1 e o S4.2 em Polars, do lado do embarque.</p>
+      <p>O roteiro, como comentários para você preencher:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. read the zone table twice: with the default and with null_values="N/A"
+# 2. for each one: left join on PULocationID with validate="m:1", assert the row count
+# 3. count trips per Borough (group_by + pl.len) and the nulls in Borough and in Zone
+# 4. build zones_dup with a second JFK row (132) and join without validate: how many rows?
+# 5. join zones_dup again with validate="m:1" inside try/except; print the error</code></pre>
+</div>
+      <p>Antes de rodar, preveja num comentário: na leitura padrão, quantas corridas ficam com <code>Borough</code> nulo?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— as duas leituras e a linha repetida do JFK</span></span><button class="copy">Copiar</button></div>
+  <pre><code>default | rows: 2964624 | null Borough: 0 | null Zone: 0
+shape: (8, 2)
+┌───────────────┬─────────┐
+│ Borough       ┆ trips   │
+│ ---           ┆ ---     │
+│ str           ┆ u32     │
+╞═══════════════╪═════════╡
+│ Manhattan     ┆ 2646948 │
+│ Queens        ┆ 273128  │
+│ Brooklyn      ┆ 25258   │
+│ Unknown       ┆ 10360   │
+│ Bronx         ┆ 6905    │
+│ N/A           ┆ 1658    │
+│ EWR           ┆ 295     │
+│ Staten Island ┆ 72      │
+└───────────────┴─────────┘
+null_values="N/A" | rows: 2964624 | null Borough: 1658 | null Zone: 10360
+shape: (8, 2)
+┌───────────────┬─────────┐
+│ Borough       ┆ trips   │
+│ ---           ┆ ---     │
+│ str           ┆ u32     │
+╞═══════════════╪═════════╡
+│ Manhattan     ┆ 2646948 │
+│ Queens        ┆ 273128  │
+│ Brooklyn      ┆ 25258   │
+│ Unknown       ┆ 10360   │
+│ Bronx         ┆ 6905    │
+│ null          ┆ 1658    │
+│ EWR           ┆ 295     │
+│ Staten Island ┆ 72      │
+└───────────────┴─────────┘
+without validate: 2964624 -&gt; 3109864 (+145240)
+ComputeError: join keys did not fulfill m:1 validation</code></pre>
+</div>
+          <p>Na leitura padrão, zero nulos: as 1.658 corridas da zona 265 aparecem com o borough <code>"N/A"</code>, como texto. Com <code>null_values="N/A"</code>, a contagem fica idêntica à do S4.1, com 1.658 nulos em <code>Borough</code> e 10.360 em <code>Zone</code>.</p>
+          <p>Com a linha do JFK repetida, o join sem <code>validate</code> devolve as mesmas 145.240 linhas a mais do pandas. Com <code>validate="m:1"</code>, o Polars levanta <code>ComputeError</code>.</p>
+          <p>Onde escorregam: prever 1.658, porque é o número que o pandas deu. É exatamente o tipo de diferença que passa despercebida numa migração.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S5.3</span><h2>Tipos menores no Polars, na unidade certa</h2><span class="ex-kind">fazer sozinho</span></div>
+      <p>Leia as cinco colunas dos exercícios com <code>pl.read_parquet</code>, meça com <code>estimated_size()</code> em MB de 1.000.000 bytes, e aplique os tipos que você escolheu no S2.3, com <code>with_columns</code> e <code>cast</code>. Meça de novo e compare com os 106,7 e 80,0 MB do pandas.</p>
+      <p>Depois tente a alternativa do <code>category</code> para <code>payment_type</code>: <code>pl.Categorical</code>. Registre o que acontece e, se precisar contornar, quanto a coluna passa a ocupar.</p>
+      <p>Por escrito, em comentário: para <code>payment_type</code>, qual tipo você usaria no Polars, e por quê?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— tamanhos em MB de 1.000.000 bytes</span></span><button class="copy">Copiar</button></div>
+  <pre><code>read         : 106.7 MB
+Int16 + Int8 :  80.0 MB
+Categorical from int -&gt; ComputeError: casting from i64 to cat is not supported.
+Int16 + Categorical (via String):  88.9 MB
+payment_type alone: Int8 3.0 MB | Categorical 11.9 MB</code></pre>
+</div>
+          <p>Na unidade certa, os números do Polars são os do pandas: 106,7 MB na leitura e 80,0 MB com <code>Int16</code> e <code>Int8</code>.</p>
+          <p>O <code>pl.Categorical</code> do Polars é feito para texto: o <code>cast</code> direto de um inteiro levanta <code>ComputeError</code>. Passando por <code>String</code> antes, funciona, mas a coluna fica com 11,9 MB, quatro vezes o <code>Int8</code>, porque o Polars guarda os códigos de categoria em 4 bytes. A resposta escrita: <code>Int8</code>. Com cinco códigos numéricos, o inteiro pequeno é menor, mais simples e não exige conversão para texto.</p>
+          <p>Onde escorregam: usar <code>estimated_size("mb")</code> e concluir que o Polars economiza 5% de memória (atividade 09); e insistir no <code>Categorical</code> só porque o pandas usou <code>category</code>. Ferramentas diferentes, custos diferentes: medir é o que decide.</p>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale05.py</code> com as saídas em comentário embaixo de cada exercício, as previsões escritas antes e a resposta escrita do S5.3.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>Todo <code>group_by</code> que vira tabela tem <code>sort</code>?</li>
+        <li>Todo número foi comparado com o da aula de pandas correspondente?</li>
+        <li>Todo <code>join</code> tem <code>how</code>, <code>validate="m:1"</code> e a conferência de <code>height</code>?</li>
+        <li>As medidas de memória estão em MB de 1.000.000 bytes?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 13 ==================== -->
+<article class="act" id="a13" data-kind="recap" data-title="Fechamento" data-min="6" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D05 &middot; Atividade 13</span></div>
+  <h1 class="act-title">Fechamento</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">No modo eager, o Polars respondeu as mesmas perguntas do pandas com os mesmos números. O que mudou foi a forma de escrever, e alguns comportamentos que só aparecem quando você compara.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>Uma expressão descreve uma conta; o contexto (<code>select</code>, <code>with_columns</code>, <code>filter</code>, <code>agg</code>) calcula e decide a forma.</li>
+      <li>No Polars, nulo não troca o tipo, e não existe índice.</li>
+      <li><code>.over()</code> é o <code>transform</code> do pandas e a window function do SQL.</li>
+      <li>O <code>join</code> tem <code>validate="m:1"</code>, mas o <code>pl.read_csv</code> não transforma <code>N/A</code> em nulo.</li>
+      <li>Grupos sem ordem, <code>NaN</code> que não é nulo e contagem sem sinal são os bugs novos de quem migra.</li>
+    </ol>
+
+    <h2>Teste-se</h2>
+    <div class="predict" data-predict="d05-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. Qual a diferença entre <code>select(pl.col("fare").mean())</code> e <code>with_columns(pl.col("fare").mean().over("zone"))</code>?</p>
+      <p>2. Um teste compara o "top 3 zonas" do Polars com uma saída gravada, e falha uma vez a cada tantas execuções. Qual a causa mais provável?</p>
+      <p>3. O <code>estimated_size("mb")</code> deu 101,8 e o pandas, 106,7, para as mesmas colunas. O Polars economiza memória?</p>
+      <p>4. Você migrou um job, e a contagem de "sem borough" foi de 11.967 para zero. O que aconteceu?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. O primeiro devolve uma linha, com a média geral. O segundo acrescenta uma coluna com a média da zona em cada linha.</p>
+        <p>2. Um <code>head</code> depois do <code>group_by</code> sem <code>sort</code>: a ordem dos grupos muda entre execuções.</p>
+        <p>3. Não. O "mb" do Polars divide por 1024²; em bytes, os dois têm o mesmo tamanho.</p>
+        <p>4. O <code>pl.read_csv</code> leu o texto <code>N/A</code> como texto, e não como nulo. Use <code>null_values="N/A"</code> se o pipeline antigo tratava como nulo.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"pandas or Polars? What's the difference?"</h2><span class="ex-kind">Polars</span></div>
+      <ul>
+        <li>Polars is written in Rust and spreads the work across all cores; pandas mostly runs on one.</li>
+        <li>You write expressions that describe the computation, and a context runs them. Independent expressions run in parallel.</li>
+        <li>Data model: no index, nulls don't change the type, and the data is Arrow memory, so the read skips a conversion. In my test, the peak for one month went from about 1,060 MB in pandas to 522 MB.</li>
+        <li>Polars can also be lazy and optimize the whole query before running it. That's the bigger difference, and the next thing I'd mention.</li>
+        <li>pandas still wins on ecosystem. Convert the small aggregated result when a library needs pandas, not the raw data.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"You migrated a job from pandas to Polars. How do you know the output is the same?"</h2><span class="ex-kind">migração</span></div>
+      <ul>
+        <li>Run both and compare column by column: totals, null counts and distinct counts, not just the row count.</li>
+        <li>Know where they differ by default: <code>N/A</code> in CSVs, NaN versus null in aggregations, group order, and unsigned counts from <code>pl.len()</code>.</li>
+        <li>Give an example: the same zone file gave 11,967 null boroughs in pandas and zero in Polars, with no error.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Próxima aula &mdash; D06: Polars lazy, o plano antes da execução</div>
+      <p>Troque <code>read_parquet</code> por <code>scan_parquet</code> e nada é lido: você recebe um plano. A D06 mostra como o otimizador reescreve esse plano, como ler o <code>explain()</code>, quanto isso economiza medido, e por que é exatamente o modelo do Spark.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/13</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D05</div>
+          <div class="lh-n">Polars: expressões e join</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale05.py<span class="rs">o arquivo que você entrega</span></span></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://docs.pola.rs/user-guide/concepts/expressions-and-contexts/" target="_blank" rel="noopener">Expressions and contexts<span class="rs">Polars · a ideia central desta aula</span></a></li>
+        <li><a href="https://docs.pola.rs/user-guide/migration/pandas/" target="_blank" rel="noopener">Coming from pandas<span class="rs">Polars · o guia de migração</span></a></li>
+        <li><a href="https://docs.pola.rs/user-guide/expressions/window-functions/" target="_blank" rel="noopener">Window functions<span class="rs">Polars · o .over()</span></a></li>
+        <li><a href="https://docs.pola.rs/user-guide/transformations/joins/" target="_blank" rel="noopener">Joins<span class="rs">Polars · how e validate</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

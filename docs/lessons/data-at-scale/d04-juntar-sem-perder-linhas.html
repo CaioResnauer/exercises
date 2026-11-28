@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juntar sem perder nem duplicar linhas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D04" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="3">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D04 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">03 min &middot; pré-requisito: a D03</div>
+  <div class="prose">
+    <p class="lead">No arquivo de corridas, as zonas são números: 132, 161, 237. Um relatório precisa dos nomes, "JFK Airport", "Midtown Center", e do borough. Essa informação está em outra tabela, e juntar as duas é o trabalho desta aula.</p>
+
+    <p>Você já fez isso muitas vezes, com <code>JOIN</code> no SQL ou <code>PROCV</code> no Excel. O <code>merge</code> do pandas faz a mesma coisa, com uma diferença perigosa: por padrão, ele não confere nada. Uma linha repetida do lado errado multiplica corridas, um <code>inner</code> esquecido apaga corridas, e nenhum dos dois levanta erro. A aula mostra os dois casos passo a passo, e as três defesas que pegam ambos.</p>
+
+    <p>No fim, um desvio importante: o <code>apply</code>, medido contra as alternativas vetorizadas.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>juntar uma tabela de fatos com uma de dimensão, sem perder nem duplicar linhas;</li>
+      <li>explicar por que uma chave repetida na dimensão multiplica linhas, e quantas;</li>
+      <li>usar as três defesas: <code>how="left"</code>, <code>validate</code> e o <code>assert</code> de contagem;</li>
+      <li>reconhecer um nulo que não é nulo, como o texto <code>N/A</code> da tabela de zonas;</li>
+      <li>trocar um <code>apply</code> por uma operação vetorizada, e saber quando o <code>apply</code> é aceitável.</li>
+    </ul>
+
+    <h2>O mapa da aula</h2>
+    <ol>
+      <li>Relembrando e palavras novas (atividades 02 e 03);</li>
+      <li>O que o <code>merge</code> faz, e quem some num <code>inner</code> (04 e 05);</li>
+      <li>A chave repetida, passo a passo, e as três defesas (06 e 07);</li>
+      <li>O <code>N/A</code> que vira nulo (08);</li>
+      <li><code>apply</code> contra o vetorizado (09);</li>
+      <li>Armadilhas, limites, exercícios e fechamento (10 a 13).</li>
+    </ol>
+
+    <p><strong>Tempo estimado:</strong> cerca de 1 h 15 min de leitura e 25 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale04.py</code>.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="lab" data-title="Relembrando a D03" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-lab">Relembrando</span><span class="dot"></span><span>Aula D04 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Relembrando a D03</h1>
+  <div class="act-meta">04 min &middot; responda antes de olhar</div>
+  <div class="prose">
+    <p class="lead">Três perguntas de memória. A última volta hoje com outra roupa: na D03, um resultado encaixado pelo índice ganhou <code>NaN</code>; hoje, um resultado encaixado pela chave vai ganhar linhas.</p>
+
+    <div class="predict" data-predict="d04-r0">
+      <div class="predict-title">Relembrando</div>
+      <p>1. Para contar corridas por zona, <code>size</code> ou <code>count</code>? Por quê?</p>
+      <p>2. Seis corridas em três zonas. Quantos valores devolvem um <code>agg("mean")</code> e um <code>transform("mean")</code> por zona?</p>
+      <p>3. Você calculou o <code>transform</code> numa tabela filtrada e atribuiu o resultado à tabela inteira. O que acontece com as linhas que o filtro tirou?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. <code>size</code>: ele conta linhas. O <code>count</code> conta valores preenchidos de uma coluna e perde as linhas em que ela é nula.</p>
+        <p>2. Três no <code>agg</code>, um por zona. Seis no <code>transform</code>, um por corrida.</p>
+        <p>3. Recebem <code>NaN</code>, sem erro, porque o pandas encaixa a coluna nova pelo índice, e esses rótulos não estão no resultado.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D04 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Boa parte destes termos você conhece do SQL. A tabela registra como eles aparecem no pandas.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Tabela de fatos</strong></td><td>Uma linha por evento. Costuma ser grande.</td><td>As corridas: 2.964.624 linhas.</td></tr>
+          <tr><td><strong>Tabela de dimensão</strong></td><td>Uma linha por coisa descrita, com os atributos dela. Costuma ser pequena.</td><td>As zonas: 265 linhas, com nome e borough.</td></tr>
+          <tr><td><strong>Chave de junção</strong></td><td>A coluna que liga as duas tabelas.</td><td><code>PULocationID</code> nas corridas, <code>LocationID</code> nas zonas.</td></tr>
+          <tr><td><strong><code>left_on</code> / <code>right_on</code></strong></td><td>O nome da chave em cada lado, quando os nomes são diferentes.</td><td><code>left_on="PULocationID", right_on="LocationID"</code>.</td></tr>
+          <tr><td><strong><code>how="inner"</code></strong></td><td>Só ficam as linhas que acharam par. É o padrão do <code>merge</code>.</td><td>Uma corrida de zona desconhecida some.</td></tr>
+          <tr><td><strong><code>how="left"</code></strong></td><td>Toda linha da esquerda fica; quem não achou par recebe nulo nas colunas novas.</td><td>A corrida fica, com a zona vazia.</td></tr>
+          <tr><td><strong>Cardinalidade da junção</strong></td><td>Quantas linhas de cada lado podem casar com uma chave.</td><td>Muitas corridas para uma zona: <em>many-to-one</em>.</td></tr>
+          <tr><td><strong><code>validate</code></strong></td><td>O argumento que pede ao pandas para conferir a cardinalidade.</td><td><code>validate="many_to_one"</code>.</td></tr>
+          <tr><td><strong>Vetorizado</strong></td><td>Uma operação que percorre a coluna inteira num laço em C, sem chamar Python a cada linha.</td><td><code>isin</code>, <code>np.where</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="video" data-title="O que um merge faz" data-min="8" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D04 &middot; Atividade 04</span></div>
+  <h1 class="act-title">O que um <code>merge</code> faz</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">As mesmas seis corridas da D03, e uma tabela de zonas com três linhas. O objetivo: colocar o nome da zona ao lado de cada corrida.</p>
+
+    <h2>As duas tabelas</h2>
+    <p>As corridas você já conhece. A tabela de zonas é a dimensão: uma linha por zona, com o borough e o nome.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">print(zones)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>   zone_id    borough                   zone
+0      132     Queens            JFK Airport
+1      161  Manhattan         Midtown Center
+2      237  Manhattan  Upper East Side South</div>
+</div>
+
+    <h2>O merge</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">with_zone = trips.merge(zones, left_on="pickup_zone", right_on="zone_id",
+                        how="left", validate="many_to_one")
+print("rows:", len(trips), "-&gt;", len(with_zone))
+print(with_zone[["trip_id", "pickup_zone", "fare", "zone"]])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows: 6 -&gt; 6
+   trip_id  pickup_zone  fare                   zone
+0        1          132  70.0            JFK Airport
+1        2          161  15.6         Midtown Center
+2        3          161  12.1         Midtown Center
+3        4          237   9.3  Upper East Side South
+4        5          132  70.0            JFK Airport
+5        6          161  18.2         Midtown Center</div>
+</div>
+
+    <p>Leia os argumentos um por um, porque cada um é uma decisão:</p>
+    <ul>
+      <li><strong><code>left_on="pickup_zone", right_on="zone_id"</code>:</strong> a chave tem nomes diferentes em cada tabela, então você diz os dois;</li>
+      <li><strong><code>how="left"</code>:</strong> toda corrida fica no resultado, mesmo que a zona dela não exista na tabela de zonas. A atividade 05 mostra o que acontece sem isso;</li>
+      <li><strong><code>validate="many_to_one"</code>:</strong> você declara que muitas corridas podem apontar para a mesma zona, mas cada zona aparece uma vez só. O pandas confere. A atividade 06 mostra por que isso importa.</li>
+    </ul>
+    <p>A primeira linha da saída é a conferência mais importante: 6 linhas entraram, 6 saíram. Cada corrida continua sendo uma corrida, agora com o nome da zona.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 240" role="img" aria-label="Cada corrida aponta para a sua zona; várias corridas apontam para a mesma zona">
+        <defs><marker id="ah-d04-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="22">corridas (fatos): 6 linhas</text>
+        <text class="fig-t sm mut" x="440" y="22">zonas (dimensão): 1 linha por zona</text>
+        <rect class="fig-box-hl" x="20" y="34" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="52">1 · zona 132</text>
+        <rect class="fig-box-ok" x="20" y="66" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="84">2 · zona 161</text>
+        <rect class="fig-box-ok" x="20" y="98" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="116">3 · zona 161</text>
+        <rect class="fig-box-warn" x="20" y="130" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="148">4 · zona 237</text>
+        <rect class="fig-box-hl" x="20" y="162" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="180">5 · zona 132</text>
+        <rect class="fig-box-ok" x="20" y="194" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="212">6 · zona 161</text>
+        <rect class="fig-box-hl" x="440" y="50" width="260" height="30" rx="4"/><text class="fig-t sm" x="452" y="70">132 · JFK Airport</text>
+        <rect class="fig-box-ok" x="440" y="110" width="260" height="30" rx="4"/><text class="fig-t sm" x="452" y="130">161 · Midtown Center</text>
+        <rect class="fig-box-warn" x="440" y="170" width="260" height="30" rx="4"/><text class="fig-t sm" x="452" y="190">237 · Upper East Side South</text>
+        <line class="fig-line" x1="176" y1="47" x2="432" y2="62" marker-end="url(#ah-d04-m1)"/>
+        <line class="fig-line" x1="176" y1="175" x2="432" y2="70" marker-end="url(#ah-d04-m1)"/>
+        <line class="fig-line" x1="176" y1="79" x2="432" y2="120" marker-end="url(#ah-d04-m1)"/>
+        <line class="fig-line" x1="176" y1="111" x2="432" y2="125" marker-end="url(#ah-d04-m1)"/>
+        <line class="fig-line" x1="176" y1="207" x2="432" y2="130" marker-end="url(#ah-d04-m1)"/>
+        <line class="fig-line" x1="176" y1="143" x2="432" y2="185" marker-end="url(#ah-d04-m1)"/>
+        <text class="fig-t sm dim" x="20" y="234">muitas corridas → uma zona: many-to-one · cada corrida acha exatamente uma linha</text>
+      </svg>
+      <figcaption>Cada corrida procura a sua zona e traz as colunas dela. Várias corridas podem apontar para a mesma zona; o que não pode acontecer é uma zona aparecer duas vezes do lado direito.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>É o <code>PROCV</code> do Excel, que você usa há anos: para cada linha, procura a chave na outra tabela e traz a coluna que você pediu. Em SQL, é o <code>LEFT JOIN zones ON trips.pickup_zone = zones.zone_id</code>.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> se a chave aparecer duas vezes na tabela de busca, o <code>PROCV</code> devolve só a primeira e segue a vida. O <code>merge</code>, como o <code>JOIN</code> do SQL, devolve <strong>todas</strong>, e a linha da esquerda se repete uma vez para cada par encontrado. Essa diferença é a atividade 06 inteira.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>merge</code> traz para cada linha da esquerda as colunas das linhas da direita que têm a mesma chave; numa junção de fatos com dimensão, o número de linhas não deveria mudar.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="inner ou left: quem some" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D04 &middot; Atividade 05</span></div>
+  <h1 class="act-title"><code>inner</code> ou <code>left</code>: quem some</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">E se uma corrida aponta para uma zona que a tabela de zonas não tem? Num cadastro mantido por outra equipe, isso acontece mais do que parece. O que o <code>merge</code> faz depende do <code>how</code>, e o padrão é o que esconde o problema.</p>
+
+    <p>Para simular, a zona 237 sai da tabela de zonas:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">zones_missing_237 = zones[zones["zone_id"] != 237]
+
+inner = trips.merge(zones_missing_237, left_on="pickup_zone", right_on="zone_id")   # how="inner" is the default
+left = trips.merge(zones_missing_237, left_on="pickup_zone", right_on="zone_id", how="left")
+
+print("inner:", len(inner), "rows | left:", len(left), "rows")
+print(left[["trip_id", "pickup_zone", "zone"]])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>inner: 5 rows | left: 6 rows
+   trip_id  pickup_zone            zone
+0        1          132     JFK Airport
+1        2          161  Midtown Center
+2        3          161  Midtown Center
+3        4          237             NaN
+4        5          132     JFK Airport
+5        6          161  Midtown Center</div>
+</div>
+
+    <ul>
+      <li><strong>O <code>inner</code>, que é o padrão do <code>merge</code>,</strong> devolveu 5 linhas. A corrida 4, da zona 237, não achou par e foi descartada. Nenhuma mensagem;</li>
+      <li><strong>O <code>left</code></strong> devolveu as 6 corridas. A corrida 4 está lá, com a zona vazia (<code>NaN</code>). O problema continua existindo, mas agora ele aparece: você pode contá-lo, e decidir o que fazer.</li>
+    </ul>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> um <code>merge</code> sem <code>how</code> só acrescenta colunas.</p>
+      <p><strong>Na verdade</strong>, o padrão é <code>how="inner"</code>, que também pode tirar linhas: toda corrida cuja zona falta na dimensão desaparece do resultado.</p>
+      <p><strong>Por quê:</strong> o padrão do pandas é o mesmo do <code>JOIN</code> do SQL, que sem qualificador é um <code>INNER JOIN</code>. Num relatório, isso vira faturamento menor, sem nenhum erro. Escreva sempre o <code>how</code>, mesmo quando for <code>inner</code> de propósito: ele documenta a decisão.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>merge</code> usa <code>inner</code> por padrão e descarta em silêncio as linhas sem par; com <code>how="left"</code>, elas ficam, com nulo, onde você pode contá-las.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="video" data-title="A chave repetida, passo a passo" data-min="10" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D04 &middot; Atividade 06</span></div>
+  <h1 class="act-title">A chave repetida, passo a passo</h1>
+  <div class="act-meta">10 min</div>
+  <div class="prose">
+    <p class="lead">Este é um dos bugs de merge mais caros que existem, e ele começa com uma boa intenção. Alguém precisou corrigir o nome do JFK na tabela de zonas e, em vez de alterar a linha, acrescentou uma linha nova. Agora a zona 132 aparece duas vezes.</p>
+
+    <h2>O que acontece</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># someone appended a "corrected" JFK row without removing the old one
+fix = pd.DataFrame({"zone_id": [132], "borough": ["Queens"], "zone": ["JFK Airport (fixed)"]})
+zones_dup = pd.concat([zones, fix], ignore_index=True)
+
+joined = trips.merge(zones_dup, left_on="pickup_zone", right_on="zone_id", how="left")
+print("rows:", len(trips), "-&gt;", len(joined))
+print(joined[["trip_id", "pickup_zone", "fare", "zone"]])
+print("fare total:", trips["fare"].sum(), "-&gt;", round(joined["fare"].sum(), 2))
+
+try:
+    trips.merge(zones_dup, left_on="pickup_zone", right_on="zone_id",
+                how="left", validate="many_to_one")
+except pd.errors.MergeError as error:
+    print("MergeError:", str(error).splitlines()[0])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows: 6 -&gt; 8
+   trip_id  pickup_zone  fare                   zone
+0        1          132  70.0            JFK Airport
+1        1          132  70.0    JFK Airport (fixed)
+2        2          161  15.6         Midtown Center
+3        3          161  12.1         Midtown Center
+4        4          237   9.3  Upper East Side South
+5        5          132  70.0            JFK Airport
+6        5          132  70.0    JFK Airport (fixed)
+7        6          161  18.2         Midtown Center
+fare total: 195.2 -&gt; 335.2
+MergeError: Merge keys are not unique in right dataset; not a many-to-one merge</div>
+</div>
+
+    <p>Seis corridas entraram e oito linhas saíram. As corridas 1 e 5, as duas do JFK, aparecem duas vezes: uma com cada versão do nome. A tarifa total foi de 195,20 para 335,20, porque as duas tarifas de 70,00 do JFK agora contam em dobro. E a última linha mostra que o <code>validate</code> teria barrado tudo isso.</p>
+
+    <h2>Corrida por corrida</h2>
+    <p>Para ver de onde saem as duas linhas a mais, acompanhe o merge uma corrida de cada vez. O código abaixo é um pseudocódigo do <em>efeito</em> do merge: <code>lookup</code> e <code>keep</code> não existem, são só nomes para as duas ações. O pandas usa uma tabela de hash e não percorre linha por linha, mas o resultado é exatamente este.</p>
+
+    <div class="trace" id="trace">
+      <script type="application/json">
+      {
+        "lines": [
+          "for trip in trips:",
+          "    matches = lookup(zones_dup, trip.zone)",
+          "    if not matches:",
+          "        keep(trip, zone=None)  # how=\"left\"",
+          "    for zone in matches:",
+          "        keep(trip, zone)"
+        ],
+        "steps": [
+          { "l": 0, "it": "1 · zona 132", "item": "—", "out": "(vazia)", "stop": false,
+            "note": "O merge percorre as corridas da tabela da esquerda. Cada uma vai procurar a sua zona do lado direito." },
+          { "l": 1, "it": "1 · zona 132", "item": "2 linhas: JFK Airport, JFK Airport (fixed)", "out": "(vazia)", "stop": true,
+            "note": "A zona 132 aparece duas vezes em zones_dup: a linha original e a 'corrigida'. O merge não escolhe uma. Ele fica com todas as que casam." },
+          { "l": 5, "it": "1 · zona 132", "item": "2 linhas: JFK Airport, JFK Airport (fixed)", "out": "1 · JFK Airport", "stop": true,
+            "note": "Primeira combinação: a corrida 1 com a linha original. Até aqui, tudo como esperado." },
+          { "l": 5, "it": "1 · zona 132", "item": "2 linhas: JFK Airport, JFK Airport (fixed)", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)", "stop": true,
+            "note": "Segunda combinação: a mesma corrida 1, de novo, agora com a linha corrigida. Uma corrida virou duas linhas, e a tarifa de 70,00 passou a contar duas vezes." },
+          { "l": 5, "it": "2 · zona 161", "item": "1 linha: Midtown Center", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)\n2 · Midtown Center", "stop": false,
+            "note": "A zona 161 aparece uma vez só do lado direito: uma corrida, uma linha. É o caso normal." },
+          { "l": 5, "it": "3 · zona 161", "item": "1 linha: Midtown Center", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)\n2 · Midtown Center\n3 · Midtown Center", "stop": false,
+            "note": "Mesmo caso: uma linha na saída." },
+          { "l": 5, "it": "4 · zona 237", "item": "1 linha: Upper East Side South", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)\n2 · Midtown Center\n3 · Midtown Center\n4 · Upper East Side South", "stop": false,
+            "note": "Uma linha. Se a zona 237 não existisse do lado direito, o caminho seria o das linhas 3 e 4 do pseudocódigo: com how=\"left\", a corrida ficaria, com a zona vazia." },
+          { "l": 5, "it": "5 · zona 132", "item": "2 linhas: JFK Airport, JFK Airport (fixed)", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)\n2 · Midtown Center\n3 · Midtown Center\n4 · Upper East Side South\n5 · JFK Airport\n5 · JFK Airport (fixed)", "stop": true,
+            "note": "A corrida 5 também é do JFK, e também vira duas linhas. Repare no padrão: cada corrida do JFK ganha uma cópia." },
+          { "l": 5, "it": "6 · zona 161", "item": "1 linha: Midtown Center", "out": "1 · JFK Airport\n1 · JFK Airport (fixed)\n2 · Midtown Center\n3 · Midtown Center\n4 · Upper East Side South\n5 · JFK Airport\n5 · JFK Airport (fixed)\n6 · Midtown Center", "stop": false,
+            "note": "Fim: 6 corridas entraram, 8 linhas saíram. As 2 linhas a mais são as corridas do JFK, cada uma contada duas vezes. No arquivo real, o JFK tem 145.240 corridas: seriam 145.240 linhas a mais, e nenhum erro." }
+        ]
+      }
+      </script>
+      <div class="trace-head">
+        <h3>Execução passo a passo &mdash; o merge com a zona 132 repetida</h3>
+        <div class="trace-ctl">
+          <button class="btn btn-ghost btn-sm" id="tPrev">Anterior</button>
+          <button class="btn btn-primary btn-sm" id="tNext">Próximo passo</button>
+          <button class="btn btn-ghost btn-sm" id="tReset">Reiniciar</button>
+        </div>
+      </div>
+      <div class="trace-body">
+        <div class="trace-code" id="tCode"></div>
+        <div class="trace-state">
+          <div class="tstate-row"><span class="tstate-k">corrida</span><span class="tstate-v acc" id="tIter">—</span></div>
+          <div class="tstate-row"><span class="tstate-k">zonas que casam</span><span class="tstate-v" id="tItem">—</span></div>
+          <div class="tstate-row"><span class="tstate-k">linhas na saída</span><span class="tstate-v" id="tOut">(vazia)</span></div>
+        </div>
+      </div>
+      <div class="trace-note" id="tNote">Passo 1 de 9 &middot; clique em “Próximo passo”.</div>
+    </div>
+
+    <h2>A regra geral</h2>
+    <p>Para cada chave, o número de linhas na saída é o número de linhas com aquela chave na esquerda vezes o número de linhas com aquela chave na direita. Com a dimensão correta, o segundo número é sempre 1, e nada muda. Com uma linha repetida, ele vira 2, e todas as corridas daquela chave dobram.</p>
+
+    <h2>A defesa: <code>validate</code></h2>
+    <p>Com <code>validate="many_to_one"</code>, você declara o contrato: "do lado direito, cada chave aparece uma vez". O pandas confere antes de juntar e, se o contrato for quebrado, levanta <code>MergeError</code>. É a última linha da saída lá em cima. Um erro na hora do merge é muito mais barato que um relatório com 145 mil corridas a mais.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Uma chave repetida na dimensão repete cada linha de fato daquela chave, sem erro; o <code>validate="many_to_one"</code> transforma esse silêncio num <code>MergeError</code>.</p>
+    </div>
+
+    <div class="predict" data-predict="d04-c1">
+      <div class="predict-title">Pare e confira</div>
+      <p>Com a tabela de zonas correta, alguém duplica a linha da zona 161, e não a do JFK. Quantas linhas o merge sem <code>validate</code> devolve para as seis corridas? E a tarifa total?</p>
+      <textarea placeholder="linhas e tarifa total"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">Nove linhas: as três corridas da zona 161 (2, 3 e 6) aparecem duas vezes, e as outras três, uma vez. A tarifa total vai de 195,20 para 195,20 + 15,60 + 12,10 + 18,20 = 241,10.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="video" data-title="As três defesas, no arquivo real" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D04 &middot; Atividade 07</span></div>
+  <h1 class="act-title">As três defesas, no arquivo real</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">Uma junção de fatos com dimensão tem um contrato simples: cada corrida continua sendo uma corrida. O pandas não confere esse contrato por padrão. Você confere, com três linhas.</p>
+
+    <p>O exemplo junta os desembarques com o borough. Os exercícios vão fazer o mesmo com os embarques.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">zones = pd.read_csv("data/taxi_zone_lookup.csv")
+dropoffs = pd.read_parquet(PATH, columns=["DOLocationID"])
+
+rows_before = len(dropoffs)
+with_zone = dropoffs.merge(
+    zones[["LocationID", "Borough"]],
+    left_on="DOLocationID",
+    right_on="LocationID",
+    how="left",
+    validate="many_to_one",
+)
+assert len(with_zone) == rows_before, "the merge changed the row count"
+
+print("rows      :", rows_before, "-&gt;", len(with_zone))
+print("no borough:", with_zone["Borough"].isna().sum())
+print(zones[zones["LocationID"] &gt;= 264])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows      : 2964624 -&gt; 2964624
+no borough: 11967
+     LocationID  Borough            Zone service_zone
+263         264  Unknown             NaN          NaN
+264         265      NaN  Outside of NYC          NaN</div>
+</div>
+
+    <p>Cada defesa pega um problema diferente:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>defesa</th><th>pega</th><th>sem ela</th></tr></thead>
+        <tbody>
+          <tr><td><code>how="left"</code></td><td>chave que falta na dimensão</td><td>a corrida some, sem aviso (atividade 05)</td></tr>
+          <tr><td><code>validate="many_to_one"</code></td><td>chave repetida na dimensão</td><td>a corrida se repete, sem aviso (atividade 06)</td></tr>
+          <tr><td><code>assert</code> de contagem</td><td>qualquer mudança no número de linhas, por qualquer causa</td><td>ninguém percebe; e o <code>assert</code> ainda documenta a intenção</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A saída mostra o contrato cumprido: 2.964.624 linhas antes e depois. Mas mostra também 11.967 corridas "sem borough". A tabela de zonas, impressa no fim, explica, e esse é o assunto da próxima atividade.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Todo merge de fatos com dimensão leva <code>how="left"</code>, <code>validate="many_to_one"</code> e um <code>assert</code> de contagem; cada um pega um problema que os outros não pegam.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="note" data-title="O N/A que vira nulo" data-min="6" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D04 &middot; Atividade 08</span></div>
+  <h1 class="act-title">O <code>N/A</code> que vira nulo</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">As 11.967 corridas "sem borough" da atividade 07 não têm dado faltando. Elas têm um dado que o pandas, por padrão, interpretou como falta.</p>
+
+    <p>No arquivo <code>taxi_zone_lookup.csv</code>, as duas últimas linhas são estas:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>taxi_zone_lookup.csv</b> <span style="color:var(--ink-3)">— as duas últimas linhas, como estão no arquivo</span></span><button class="copy">Copiar</button></div>
+  <pre><code>264,"Unknown","N/A","N/A"
+265,"N/A","Outside of NYC","N/A"</code></pre>
+</div>
+    <p>O texto <code>N/A</code> está escrito ali, de propósito. Para a TLC, a zona 265 fica fora de Nova York, então o borough "não se aplica". Agora compare a leitura padrão com uma leitura que preserva o texto:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">ZONES_CSV = "data/taxi_zone_lookup.csv"
+
+default = pd.read_csv(ZONES_CSV)
+as_text = pd.read_csv(ZONES_CSV, keep_default_na=False)
+
+print(default[default["LocationID"] &gt;= 264])
+print()
+print(as_text[as_text["LocationID"] &gt;= 264])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>     LocationID  Borough            Zone service_zone
+263         264  Unknown             NaN          NaN
+264         265      NaN  Outside of NYC          NaN
+
+     LocationID  Borough            Zone service_zone
+263         264  Unknown             N/A          N/A
+264         265      N/A  Outside of NYC          N/A</div>
+</div>
+
+    <ul>
+      <li><strong>Na leitura padrão</strong>, todo <code>N/A</code> virou <code>NaN</code>. O <code>read_csv</code> trata uma lista de textos como nulo: <code>N/A</code>, <code>NA</code>, <code>null</code>, <code>NaN</code>, a célula vazia e outros;</li>
+      <li><strong>Com <code>keep_default_na=False</code></strong>, o texto chega como está.</li>
+    </ul>
+    <p>As 11.967 corridas "sem borough" terminaram na zona 265, fora de Nova York. Num relatório, "borough desconhecido" e "fora da cidade" são legendas diferentes, e a soma por borough muda de sentido.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Nem sempre o padrão está errado</div>
+      <p>Muitas vezes, <code>N/A</code> num CSV significa mesmo "faltando", e a leitura padrão acerta. O ponto não é desligar a conversão sempre: é saber que ela existe e decidir. Se um texto é um valor válido, leia com <code>keep_default_na=False</code>, ou passe a sua própria lista em <code>na_values</code>.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>read_csv</code> transforma textos como <code>N/A</code> em nulo por padrão; quando o texto é um valor de verdade, leia com <code>keep_default_na=False</code>.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="note" data-title="apply e iterrows, medidos" data-min="8" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D04 &middot; Atividade 09</span></div>
+  <h1 class="act-title"><code>apply</code> e <code>iterrows</code>, medidos</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">"Evite <code>apply</code>" vira dogma quando ninguém mede. Esta atividade mede. A mesma regra, "a corrida saiu de um aeroporto?", escrita de quatro jeitos, sobre as primeiras 100 mil corridas.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import time
+
+import numpy as np
+
+sample = pd.read_parquet(PATH, columns=["PULocationID"]).head(100_000)
+AIRPORTS = [132, 138]  # JFK, LaGuardia
+
+
+def timed(label, fn):
+    start = time.perf_counter()
+    result = fn()
+    print(f"{label:9} {time.perf_counter() - start:8.4f}s")
+    return result
+
+
+by_apply = timed("apply", lambda: sample.apply(lambda row: int(row["PULocationID"] in AIRPORTS), axis=1))
+by_iter = timed("iterrows", lambda: pd.Series(
+    [int(row["PULocationID"] in AIRPORTS) for _, row in sample.iterrows()], index=sample.index))
+by_isin = timed("isin", lambda: sample["PULocationID"].isin(AIRPORTS).astype("int8"))
+by_where = timed("np.where", lambda: np.where(sample["PULocationID"].isin(AIRPORTS), 1, 0))
+
+print("same answer:", bool((by_apply.to_numpy() == by_isin.to_numpy()).all()
+                           and (by_iter.to_numpy() == by_where).all()))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>apply       0.2236s
+iterrows    1.0059s
+isin        0.0017s
+np.where    0.0012s
+same answer: True</div>
+</div>
+
+    <h2>Lendo os tempos</h2>
+    <ul>
+      <li><strong><code>apply(axis=1)</code>:</strong> 0,22 s, mais de 100 vezes o <code>isin</code>;</li>
+      <li><strong><code>iterrows</code>:</strong> 1,0 s, quase 600 vezes o <code>isin</code>;</li>
+      <li><strong><code>isin</code> e <code>np.where</code>:</strong> 1 a 2 milésimos de segundo;</li>
+      <li><strong>a última linha</strong> prova que os quatro deram a mesma resposta. Comparar velocidade de código que responde coisas diferentes não vale nada.</li>
+    </ul>
+
+    <h2>Por que a diferença é tão grande</h2>
+    <p>O <code>apply(axis=1)</code> e o <code>iterrows</code> fazem, para cada uma das 100 mil linhas, três coisas: montam um objeto <code>Series</code> só com aquela linha, chamam uma função Python e guardam o resultado. Montar o objeto e chamar Python é caro, e esse custo se repete 100 mil vezes.</p>
+    <p>O <code>isin</code> faz uma chamada só. Dentro dela, um laço escrito em C percorre o array de inteiros inteiro, sem montar objeto nenhum por linha. É isso que "vetorizado" quer dizer.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pagar 100 mil boletos indo ao caixa, um por vez, com fila, senha e conferência a cada boleto, contra mandar um arquivo de remessa para o banco processar todos de uma vez. O trabalho por boleto é o mesmo; o que muda é o custo fixo de cada ida ao caixa. O <code>apply</code> vai ao caixa 100 mil vezes.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> a remessa é processada depois, em outro lugar. O <code>isin</code> continua visitando cada valor, agora mesmo, no seu processo: ele não adia trabalho, só tira o custo do Python de cada visita.</p>
+    </div>
+
+    <h2>No mês inteiro</h2>
+    <p>Medido nesta máquina, numa execução, com as 2.964.624 corridas:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>jeito</th><th>tempo</th></tr></thead>
+        <tbody>
+          <tr><td><code>isin</code></td><td>0,023 s</td></tr>
+          <tr><td><code>np.where</code></td><td>0,026 s</td></tr>
+          <tr><td><code>apply(axis=1)</code></td><td>9,3 s</td></tr>
+          <tr><td><code>iterrows</code></td><td>42,3 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Os números absolutos mudam de uma máquina para outra; a ordem de grandeza, não. Num job agendado, 42 segundos contra 23 milésimos é a diferença entre um passo que ninguém nota e um passo que alguém vai precisar otimizar.</p>
+
+    <h2>Quando o <code>apply</code> é aceitável</h2>
+    <ul>
+      <li>a lógica não existe vetorizada: chamar uma biblioteca externa para cada valor, por exemplo;</li>
+      <li>são poucos milhares de linhas, e a clareza vale mais que os milissegundos;</li>
+      <li><code>groupby().apply</code> com poucos grupos, em que o custo por chamada se paga.</li>
+    </ul>
+    <p>Em qualquer um desses casos, escreva o motivo num comentário. Um <code>apply</code> com comentário é uma decisão; sem comentário, é um acidente.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>apply(axis=1)</code> e <code>iterrows</code> chamam Python uma vez por linha; operações vetorizadas como <code>isin</code> percorrem a coluna em C, e aqui foram de 100 a 1.800 vezes mais rápidas.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="note" data-title="Armadilhas: os bugs que não levantam exceção" data-min="6" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D04 &middot; Atividade 10</span></div>
+  <h1 class="act-title">Os bugs que não levantam exceção</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">Quatro você já viu nesta aula. O quinto liga com a D02, e merece o exemplo completo.</p>
+
+    <h2>O merge que muda o tipo de uma coluna</h2>
+    <p>Lembra que uma coluna inteira com nulos vira <code>float64</code>? Um <code>left</code> merge cria nulos nas colunas da direita sempre que uma linha não acha par. A coluna <code>zone_id</code>, inteira na tabela de zonas, muda de tipo no caminho:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">zones_missing_237 = zones[zones["zone_id"] != 237]
+left = trips.merge(zones_missing_237, left_on="pickup_zone", right_on="zone_id", how="left")
+
+print("zone_id before:", zones["zone_id"].dtype, "| after the merge:", left["zone_id"].dtype)
+print(left[["trip_id", "pickup_zone", "zone_id"]])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>zone_id before: int64 | after the merge: float64
+   trip_id  pickup_zone  zone_id
+0        1          132    132.0
+1        2          161    161.0
+2        3          161    161.0
+3        4          237      NaN
+4        5          132    132.0
+5        6          161    161.0</div>
+</div>
+
+    <p>A corrida 4 não achou a zona 237 e recebeu <code>NaN</code>. Para guardar esse <code>NaN</code>, a coluna inteira virou <code>float64</code>, e 132 passou a ser 132.0. Se essa coluna for usada como chave num próximo merge, ou gravada num banco que espera inteiro, o problema aparece longe daqui. Confira os <code>dtypes</code> depois de um <code>left</code> merge, ou converta para o inteiro anulável da D02.</p>
+
+    <h2>O checklist completo</h2>
+    <div class="traps">
+      <div class="trap">
+        <h3>Chave repetida na dimensão</h3>
+        <p>Cada corrida daquela chave se repete. No arquivo real, uma linha a mais do JFK acrescenta 145.240 linhas (atividade 06). Use <code>validate</code>.</p>
+      </div>
+      <div class="trap">
+        <h3><code>inner</code> por padrão</h3>
+        <p>Corridas cuja zona falta na dimensão somem (atividade 05). Escreva o <code>how</code> sempre.</p>
+      </div>
+      <div class="trap">
+        <h3><code>N/A</code> lido como nulo</h3>
+        <p>"Não se aplica" vira "faltando" (atividade 08). Decida com <code>keep_default_na</code> ou <code>na_values</code>.</p>
+      </div>
+      <div class="trap">
+        <h3>A mesma chave escrita de dois jeitos</h3>
+        <p>Chaves de tipos diferentes, como inteiro de um lado e texto do outro, fazem o pandas levantar <code>ValueError</code>: esse é o caso fácil. O difícil é o mesmo tipo com formatos diferentes, como o texto <code>"0132"</code> de um lado e <code>"132"</code> do outro. Não casam, e com <code>how="left"</code> viram nulo sem erro. Conte os nulos depois do merge.</p>
+      </div>
+      <div class="trap">
+        <h3>Inteiro que vira <code>float</code></h3>
+        <p>Um <code>left</code> merge com linhas sem par transforma as colunas inteiras da direita em <code>float64</code>. Confira os <code>dtypes</code>.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="video" data-title="Quando isso NÃO ajuda" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D04 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Quando isso NÃO ajuda</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">As três defesas são boas, mas têm um limite que pouca gente percebe. E o <code>merge</code> em si tem limites de tamanho que vão aparecer de novo no Spark.</p>
+
+    <h2>As defesas conferem a forma, não o significado</h2>
+    <p>A pergunta é "quantas corridas saíram do Queens?". Dois merges, os dois com as três defesas. Um usa a chave certa, a do embarque. O outro usa, por engano, a do desembarque:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">zones = pd.read_csv("data/taxi_zone_lookup.csv")
+trips = pd.read_parquet(PATH, columns=["PULocationID", "DOLocationID"])
+lookup = zones[["LocationID", "Borough"]]
+
+# the question: how many trips started in Queens?
+right_key = trips.merge(lookup, left_on="PULocationID", right_on="LocationID",
+                        how="left", validate="many_to_one")
+wrong_key = trips.merge(lookup, left_on="DOLocationID", right_on="LocationID",
+                        how="left", validate="many_to_one")
+assert len(right_key) == len(wrong_key) == len(trips)
+
+print("rows  :", len(right_key), "|", len(wrong_key))
+print("Queens:", (right_key["Borough"] == "Queens").sum(), "|", (wrong_key["Borough"] == "Queens").sum())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows  : 2964624 | 2964624
+Queens: 273128 | 146987</div>
+</div>
+
+    <p>Os dois passaram em tudo: <code>how="left"</code>, <code>validate</code> e o <code>assert</code> de contagem. Os dois têm 2.964.624 linhas. E as respostas são 273.128 e 146.987. O <code>validate</code> confere que a zona aparece uma vez; o <code>assert</code> confere que nenhuma linha sumiu ou dobrou. Nenhum dos dois sabe qual coluna faz sentido para a sua pergunta. Isso continua sendo trabalho seu, e o lugar de pegar esse erro é conferir um número conhecido: o total de uma zona, comparado com outra fonte.</p>
+
+    <h2>Muitos para muitos: a explosão</h2>
+    <p>Quando a chave se repete dos <em>dois</em> lados, cada linha da esquerda casa com cada linha da direita:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">trips_132 = pd.DataFrame({"zone_id": [132, 132, 132], "trip_id": [1, 5, 7]})
+promos_132 = pd.DataFrame({"zone_id": [132, 132], "promo": ["A", "B"]})
+
+both = trips_132.merge(promos_132, on="zone_id")
+print(len(trips_132), "x", len(promos_132), "-&gt;", len(both), "rows")
+print(both)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>3 x 2 -&gt; 6 rows
+   zone_id  trip_id promo
+0      132        1     A
+1      132        1     B
+2      132        5     A
+3      132        5     B
+4      132        7     A
+5      132        7     B</div>
+</div>
+
+    <p>Três corridas e duas promoções da mesma zona dão 3 &times; 2 = 6 linhas. Com tabelas reais, essa multiplicação é assustadora. Um merge das corridas com elas mesmas pela zona de embarque teria, só no JFK, 145.240 &times; 145.240, mais de 21 bilhões de linhas. Às vezes muitos para muitos é a intenção; quase sempre é um erro, e o <code>validate="many_to_many"</code> existe para você declarar que é de propósito.</p>
+
+    <h2>As duas tabelas precisam caber</h2>
+    <p>O <code>merge</code> do pandas monta o resultado inteiro na memória, com todas as colunas de cada lado repetidas por linha. Com uma dimensão pequena, como as 265 zonas, isso é tranquilo. Com duas tabelas grandes, não cabe.</p>
+
+    <div class="callout next">
+      <div class="callout-title">No Spark, a dimensão pequena viaja</div>
+      <p>Quando uma das tabelas é pequena, o Spark manda uma cópia dela para cada máquina, e a tabela grande não precisa sair do lugar. Isso se chama <em>broadcast join</em>, e evita o shuffle da D03. A tabela de zonas, com 265 linhas, é o caso perfeito. Você vai reconhecer o padrão na fase 2.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>As defesas pegam linhas perdidas e duplicadas, mas não a chave errada; chave repetida dos dois lados multiplica as linhas; e o merge do pandas precisa das duas tabelas e do resultado na memória.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 12 ==================== -->
+<article class="act" id="a12" data-kind="lab" data-title="Hora da prática: S4.1 a S4.3 e entrega" data-min="25" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D04 &middot; Atividade 12</span></div>
+  <h1 class="act-title">Exercícios S4.1 a S4.3 e entrega</h1>
+  <div class="act-meta">25 min &middot; arquivo <code>exercises/data-at-scale/scale04.py</code></div>
+  <div class="prose">
+    <p class="lead">Três degraus, todos do lado do embarque: modificar o merge da atividade 07, simular a chave repetida com um roteiro, e trocar um <code>apply</code> por uma operação vetorizada, sozinho.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S4.1</span><h2>Embarques por borough, com as três defesas</h2><span class="ex-kind">modificar</span></div>
+      <p>Parta do código da atividade 07. Troque os desembarques pelos embarques (<code>PULocationID</code>), traga <code>Borough</code> e <code>Zone</code>, mantenha as três defesas e conte as corridas por <code>Borough</code>, incluindo os nulos (<code>value_counts(dropna=False)</code>).</p>
+      <p>Por escrito, em comentário: o que são as corridas com <code>Borough</code> nulo, e o que são as com <code>Zone</code> nulo?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— corridas por borough, dropna=False</span></span><button class="copy">Copiar</button></div>
+  <pre><code>rows: 2964624 -&gt; 2964624
+Borough
+Manhattan        2646948
+Queens            273128
+Brooklyn           25258
+Unknown            10360
+Bronx               6905
+NaN                 1658
+EWR                  295
+Staten Island         72
+Zone null: 10360 | from zones: [264]
+Borough null from zones: [265]</code></pre>
+</div>
+          <p>A soma dá 2.964.624, igual antes e depois do merge. A resposta escrita: as 1.658 corridas com <code>Borough</code> nulo saíram da zona 265 ("Outside of NYC"), cujo borough é o texto <code>N/A</code> que o <code>read_csv</code> converteu em nulo. As 10.360 com <code>Zone</code> nulo são da zona 264, de borough <code>Unknown</code>, que também tem <code>N/A</code> no nome. As duas são valores conhecidos, não dados faltando.</p>
+          <p>Onde escorregam: usar <code>value_counts()</code> sem <code>dropna=False</code>, que esconde a linha dos nulos e faz a soma fechar em 2.962.966; e responder "dados faltando" para as duas, sem olhar as linhas 264 e 265 da tabela de zonas.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S4.2</span><h2>O estrago de uma linha repetida, no arquivo real</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Repita a simulação da atividade 06 com os 3 milhões de corridas: alguém acrescentou uma segunda linha para o JFK (132) na tabela de zonas.</p>
+      <p>O roteiro, como comentários para você preencher:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. build zones_dup: the zone table plus a second copy of the row for LocationID 132
+# 2. write your prediction: how many extra rows will the merge without validate produce?
+# 3. merge without validate; print the row count and the fare total, before and after
+# 4. merge again with validate="many_to_one" inside try/except; print the error message</code></pre>
+</div>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— linhas e tarifa total, sem e com validate</span></span><button class="copy">Copiar</button></div>
+  <pre><code>rows: 2964624 -&gt; 3109864 (+145240)
+fare total: 53,882,224.76 -&gt; 62,509,934.00
+MergeError: Merge keys are not unique in right dataset; not a many-to-one merge</code></pre>
+</div>
+          <p>São 145.240 linhas a mais: exatamente o número de corridas do JFK, porque cada uma casou duas vezes. A tarifa total do mês cresce 8,6 milhões, que é a receita do JFK contada de novo. Com <code>validate</code>, o merge não acontece.</p>
+          <p>Onde escorregam: prever "1 linha a mais", pensando na tabela de zonas e não nas corridas. A linha repetida está na dimensão; quem se multiplica são os fatos.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S4.3</span><h2>Corridas de aeroporto, sem <code>apply</code></h2><span class="ex-kind">fazer sozinho</span></div>
+      <p>Marque as corridas que saíram de um dos três aeroportos: Newark (1), JFK (132) e LaGuardia (138).</p>
+      <ol>
+        <li>Nas primeiras 100 mil corridas, escreva a regra de dois jeitos: com <code>apply(axis=1)</code> e com <code>isin</code>. Meça os dois com <code>perf_counter</code>, ficando com o melhor de três execuções de cada, e prove que as duas respostas são iguais;</li>
+        <li>No mês inteiro, use o jeito mais rápido e conte as corridas de aeroporto.</li>
+      </ol>
+      <p>Por escrito, em comentário: em que situação você aceitaria o <code>apply</code> num pipeline?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— contagem do mês e tempos na amostra</span></span><button class="copy">Copiar</button></div>
+  <pre><code>airport pickups: 235068
+PULocationID
+1         295
+132    145240
+138     89533
+apply  best of 3: 0.2947s
+isin   best of 3: 0.0026s</code></pre>
+</div>
+          <p>São 235.068 corridas de aeroporto no mês: 295 de Newark, 145.240 do JFK e 89.533 de LaGuardia. Na amostra, nesta máquina, o <code>apply</code> levou cerca de 110 vezes o tempo do <code>isin</code>.</p>
+          <p>A resposta escrita: quando a regra não tem equivalente vetorizado, como chamar uma biblioteca externa para cada valor, com poucas linhas, e com o motivo num comentário.</p>
+          <p>Onde escorregam: esquecer o Newark e chegar em 234.773; medir uma vez só, já que a primeira execução paga custos de aquecimento; e comparar as respostas com <code>==</code> sem o <code>.all()</code>, o que devolve uma coluna inteira de verdadeiros e falsos em vez de uma prova.</p>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale04.py</code> com as saídas em comentário embaixo de cada exercício, a previsão do S4.2 escrita antes de rodar e as respostas escritas do S4.1 e do S4.3.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>Todo merge tem <code>how</code>, <code>validate</code> e um <code>assert</code> de contagem?</li>
+        <li>Toda contagem por categoria usa <code>dropna=False</code> quando os nulos importam?</li>
+        <li>Nenhum <code>apply</code> ou <code>iterrows</code> sem um comentário explicando por que ele está ali?</li>
+        <li>As comparações de velocidade provam antes que os dois jeitos respondem a mesma coisa?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 13 ==================== -->
+<article class="act" id="a13" data-kind="recap" data-title="Fechamento" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D04 &middot; Atividade 13</span></div>
+  <h1 class="act-title">Fechamento</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Juntar tabelas é o lugar onde mais se perdem e se duplicam linhas num pipeline. A diferença entre um merge seguro e um perigoso são três argumentos e uma linha de <code>assert</code>.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>Num merge de fatos com dimensão, o número de linhas não deveria mudar.</li>
+      <li>O padrão é <code>inner</code>, que descarta linhas sem par; <code>how="left"</code> as mantém, com nulo.</li>
+      <li>Uma chave repetida na dimensão repete os fatos; <code>validate="many_to_one"</code> transforma isso em erro.</li>
+      <li>O <code>read_csv</code> lê <code>N/A</code> como nulo por padrão, mesmo quando é um valor de verdade.</li>
+      <li><code>apply(axis=1)</code> chama Python por linha; prefira operações vetorizadas e comente quando não der.</li>
+    </ol>
+
+    <h2>Teste-se</h2>
+    <div class="predict" data-predict="d04-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. A tabela de clientes tem o cliente 42 duas vezes, e o cliente 42 tem 1.000 pedidos. O que acontece num merge de pedidos com clientes, sem <code>validate</code>?</p>
+      <p>2. Um merge sem <code>how</code> devolveu menos linhas do que a tabela de pedidos. O que aconteceu?</p>
+      <p>3. As duas defesas, <code>validate</code> e <code>assert</code>, passaram. O resultado está certo?</p>
+      <p>4. Por que um <code>apply(axis=1)</code> é tão mais lento que um <code>isin</code>?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. Os 1.000 pedidos do cliente 42 aparecem duas vezes: 1.000 linhas a mais, sem erro.</p>
+        <p>2. O padrão <code>inner</code> descartou os pedidos cujo cliente não está na tabela de clientes.</p>
+        <p>3. Não necessariamente. As defesas garantem que nenhuma linha sumiu ou dobrou, mas não que a chave usada é a certa para a pergunta.</p>
+        <p>4. Porque ele monta uma <code>Series</code> e chama uma função Python para cada linha; o <code>isin</code> faz uma chamada só e percorre o array num laço em C.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"What can go wrong in a merge?"</h2><span class="ex-kind">pandas</span></div>
+      <ul>
+        <li>A duplicated key on the dimension side multiplies rows with no error. One duplicated zone added 145,240 rows in my test.</li>
+        <li>The default inner join silently drops rows with no match. Keys of different types raise an error, but the same key written two ways, like "0132" and "132", just stops matching.</li>
+        <li>Defense: <code>how="left"</code>, <code>validate="many_to_one"</code>, and an assert on the row count before and after.</li>
+        <li>Those checks verify the shape, not the meaning: joining on the drop-off key instead of the pickup key passed every check and gave 146,987 Queens trips instead of 273,128.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"Why is apply slow, and when is it acceptable?"</h2><span class="ex-kind">pandas</span></div>
+      <ul>
+        <li><code>apply(axis=1)</code> builds a Series for every row and calls a Python function for each one. A vectorized method like <code>isin</code> makes one call and loops in C.</li>
+        <li>Give the numbers: on one month of taxi data, about 9 seconds with <code>apply</code> against 23 milliseconds with <code>isin</code>.</li>
+        <li>It's acceptable when there is no vectorized equivalent, like calling an external library per value, or when the data is small. Leave a comment saying why.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Próxima aula &mdash; D05: Polars, expressões e join</div>
+      <p>As mesmas perguntas das D02 a D04, numa ferramenta diferente. O Polars troca o "faça isto agora" do pandas por expressões, que descrevem o que você quer antes de executar. A D05 apresenta a ideia com as seis corridas, refaz o resumo por zona e o merge, e mostra o que o Polars confere e o que ele também deixa passar.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/13</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D04</div>
+          <div class="lh-n">Juntar sem perder nem duplicar linhas</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale04.py<span class="rs">o arquivo que você entrega</span></span></li>
+      </ul>
+      <h3>Dados</h3>
+      <ul>
+        <li><a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page" target="_blank" rel="noopener">TLC Trip Record Data<span class="rs">a página com a tabela de zonas</span></a></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/merging.html" target="_blank" rel="noopener">Merge, join, concatenate and compare<span class="rs">pandas · o guia de junções</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.merge.html" target="_blank" rel="noopener">DataFrame.merge<span class="rs">pandas · how, validate e indicator</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html" target="_blank" rel="noopener">read_csv<span class="rs">pandas · keep_default_na e na_values</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

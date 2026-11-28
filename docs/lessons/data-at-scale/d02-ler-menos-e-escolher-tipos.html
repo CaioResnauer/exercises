@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ler menos e escolher tipos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D02" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="3">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D02 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">03 min &middot; pré-requisito: a D01</div>
+  <div class="prose">
+    <p class="lead">Na D01 você aprendeu a calcular quanto uma coluna custa: linhas &times; bytes por valor. Nesta aula, a pergunta muda para como pagar menos. Existem duas alavancas: ler menos colunas e guardar cada coluna num tipo menor.</p>
+
+    <p>As duas parecem simples, e são. O cuidado está nos detalhes. Um tipo pequeno demais estraga os dados sem avisar, um tipo "econômico" faz o total do mês perder centavos, e uma das técnicas, em certas colunas, aumenta a memória em vez de diminuir. A aula vai devagar justamente nesses pontos.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>ler só as colunas que um script usa e medir quanto isso economiza;</li>
+      <li>escolher o menor tipo inteiro que guarda uma coluna sem perder nenhum valor, e provar isso com <code>min()</code> e <code>max()</code>;</li>
+      <li>explicar por que uma coluna de contagem chega como <code>float64</code> e como corrigir isso com um inteiro anulável;</li>
+      <li>usar <code>category</code> onde ela ajuda, e saber onde ela atrapalha;</li>
+      <li>justificar por que valores em dinheiro ficam em <code>float64</code>.</li>
+    </ul>
+
+    <h2>O mapa da aula</h2>
+    <ol>
+      <li>Relembrando e palavras novas (atividades 02 e 03);</li>
+      <li>Ler menos: <code>columns=</code> (atividade 04);</li>
+      <li>Escolher tipos: inteiros, nulos, <code>category</code> e dinheiro (atividades 05 a 08);</li>
+      <li>Os limites: quando nada disso ajuda (atividade 09) e as armadilhas (atividade 10);</li>
+      <li>Exercícios e fechamento (atividades 11 e 12).</li>
+    </ol>
+
+    <p><strong>Tempo estimado:</strong> cerca de 1 h 15 min de leitura e 26 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale02.py</code>. Lembre de ativar o ambiente com <code>source .venv/bin/activate</code> antes de rodar qualquer coisa.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="lab" data-title="Relembrando a D01" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-lab">Relembrando</span><span class="dot"></span><span>Aula D02 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Relembrando a D01</h1>
+  <div class="act-meta">04 min &middot; responda antes de olhar</div>
+  <div class="prose">
+    <p class="lead">Três perguntas sobre a aula anterior. Responda de memória, sem voltar na página. Puxar a resposta da memória, mesmo errando, é o que faz o conteúdo ficar, e a aula de hoje usa as três ideias o tempo todo.</p>
+
+    <div class="predict" data-predict="d02-r0">
+      <div class="predict-title">Relembrando</div>
+      <p>1. O arquivo tem 50 MB e o DataFrame ficou com 418 MB. De onde vem essa diferença?</p>
+      <p>2. Quanto ocupa, na memória, uma coluna <code>int16</code> com 2.964.624 linhas?</p>
+      <p>3. Você quer comparar o pico de memória de dois jeitos de ler o arquivo. Por que não dá para medir os dois no mesmo script?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. No disco, o Parquet guarda cada coluna comprimida. Na memória, cada valor volta ao tamanho completo do seu tipo, quase sempre 8 bytes.</p>
+        <p>2. 2.964.624 &times; 2 = 5.929.248 bytes, ou 5,9 MB.</p>
+        <p>3. Porque o <code>ru_maxrss</code> guarda o maior valor desde o início do processo e nunca desce. A segunda medição herdaria o pico da primeira. Cada cenário precisa do seu próprio processo.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D02 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Os termos desta aula. Cada um volta a ser explicado com calma na hora em que aparece.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Projeção</strong></td><td>Escolher quais colunas ler. O nome vem do SQL e da álgebra relacional.</td><td><code>pd.read_parquet(PATH, columns=[...])</code>.</td></tr>
+          <tr><td><strong>Cast</strong></td><td>Converter uma coluna de um tipo para outro. No pandas, é o <code>astype</code>.</td><td><code>astype("int16")</code>.</td></tr>
+          <tr><td><strong>Intervalo de um tipo</strong></td><td>O menor e o maior valor que um tipo consegue guardar.</td><td><code>int8</code> vai de &minus;128 a 127.</td></tr>
+          <tr><td><strong>Overflow</strong></td><td>Quando um valor não cabe no tipo e "dá a volta", virando outro número.</td><td>265 em <code>int8</code> vira 9.</td></tr>
+          <tr><td><strong>NaN</strong></td><td>"Not a Number". Um valor especial de ponto flutuante usado pelo pandas para marcar ausência.</td><td>A corrida sem número de passageiros.</td></tr>
+          <tr><td><strong>Inteiro anulável</strong></td><td>Um tipo inteiro do pandas que aceita valor ausente. Tem a primeira letra maiúscula.</td><td><code>"Int8"</code>, que guarda <code>&lt;NA&gt;</code>.</td></tr>
+          <tr><td><strong>category</strong></td><td>Um tipo que guarda cada valor diferente uma vez e, por linha, só um código pequeno.</td><td>A forma de pagamento: 5 textos para 3 milhões de linhas.</td></tr>
+          <tr><td><strong>Cardinalidade</strong></td><td>Quantos valores diferentes uma coluna tem.</td><td>Baixa em <code>payment_type</code> (5); altíssima no horário de embarque (1,58 milhão).</td></tr>
+          <tr><td><strong>Precisão</strong></td><td>Quantos dígitos um número decimal consegue guardar sem arredondar.</td><td>Uns 7 no <code>float32</code>, uns 15 no <code>float64</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="video" data-title="Ler menos: columns=" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 04</span></div>
+  <h1 class="act-title">Ler menos: <code>columns=</code></h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">A forma mais barata de economizar memória é não carregar o que você não vai usar. No Parquet, isso tem um efeito especial: as colunas que você não pede nem chegam a sair do disco.</p>
+
+    <h2>Lembrando do formato colunar</h2>
+    <p>Na D01, você viu que o Parquet guarda cada coluna num bloco separado, e que os metadados dizem onde cada bloco começa. Por isso, quando você diz ao leitor "quero só estas colunas", ele pula direto para os blocos delas e ignora os outros. Ele não lê e descarta; ele simplesmente não lê.</p>
+    <p>No pandas, a lista vai no parâmetro <code>columns=</code>. Os exemplos desta atividade usam duas colunas do lado do <strong>desembarque</strong>: <code>DOLocationID</code>, a zona onde a corrida terminou, e <code>passenger_count</code>. O lado do embarque fica para os seus exercícios.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 180" role="img" aria-label="Das 19 colunas do arquivo, columns= lê apenas duas">
+        <text class="fig-t sm mut" x="20" y="24">o arquivo tem 19 colunas; columns= pede 2</text>
+        <rect class="fig-box" x="20" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="56" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="92" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box-hl" x="128" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="164" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="200" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="236" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="272" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box-hl" x="308" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="344" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="380" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="416" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="452" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="488" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="524" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="560" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="596" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="632" y="40" width="30" height="70" rx="4"/>
+        <rect class="fig-box" x="668" y="40" width="30" height="70" rx="4"/>
+        <text class="fig-t sm acc" x="143" y="134" text-anchor="middle">passenger_count</text>
+        <text class="fig-t sm acc" x="323" y="134" text-anchor="middle">DOLocationID</text>
+        <text class="fig-t sm dim" x="20" y="166">as outras 17 colunas nem saem do disco</text>
+      </svg>
+      <figcaption>Cada retângulo é o bloco de uma coluna no arquivo, na ordem em que estão guardadas. O <code>columns=</code> faz o leitor visitar só os dois blocos em azul.</figcaption>
+    </figure>
+
+    <h2>O efeito, medido</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import time
+
+DEMO_COLUMNS = ["DOLocationID", "passenger_count"]
+
+for label, kwargs in [("all columns", {}), ("2 columns", {"columns": DEMO_COLUMNS})]:
+    start = time.perf_counter()
+    df = pd.read_parquet(PATH, **kwargs)
+    elapsed = time.perf_counter() - start
+    print(f"{label:12} {elapsed:5.2f}s  {df.memory_usage(deep=True).sum() / 1e6:6.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>all columns   0.36s   418.0 MB
+2 columns     0.02s    35.6 MB</div>
+</div>
+
+    <p>Linha por linha:</p>
+    <ul>
+      <li><strong>Todas as colunas:</strong> 0,36 s e 418,0 MB, os números da D01;</li>
+      <li><strong>Duas colunas:</strong> 0,02 s e 35,6 MB. Menos memória, como esperado, e também menos tempo: as outras 17 colunas não foram lidas do disco, nem descomprimidas, nem convertidas.</li>
+    </ul>
+    <p>Os 35,6 MB fecham com a conta da D01: <code>DOLocationID</code> é <code>int32</code> (11,9 MB) e <code>passenger_count</code> é <code>float64</code> (23,7 MB). Esse <code>float64</code> numa contagem de passageiros é estranho, e a atividade 06 explica de onde ele vem.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Hábito de pipeline</div>
+      <p>Em código de produção, a lista de colunas fica escrita no topo do script, como uma constante (<code>COLUMNS = [...]</code>). Ela documenta do que o script depende. Se o arquivo de origem ganhar 30 colunas novas amanhã, o seu script continua lendo as mesmas cinco, com o mesmo custo.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No Parquet, <code>columns=</code> não descarta colunas depois de ler: ele evita ler, e por isso economiza memória e tempo ao mesmo tempo.</p>
+    </div>
+
+    <div class="predict" data-predict="d02-c1">
+      <div class="predict-title">Pare e confira</div>
+      <p>Um script lê o arquivo inteiro e, na linha seguinte, faz <code>df = df[["DOLocationID", "passenger_count"]]</code>. O resultado final é o mesmo DataFrame de duas colunas. O custo também é o mesmo do <code>columns=</code>?</p>
+      <textarea placeholder="sua resposta"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">Não. O resultado final é igual, mas o caminho não. O script leu as 19 colunas primeiro: pagou o tempo da leitura completa e o pico de mais de 1 GB da D01. Selecionar depois libera memória, mas o pico já aconteceu. O <code>columns=</code> evita o custo; selecionar depois só limpa a bagunça.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="Inteiros: o menor tipo que cabe" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 05</span></div>
+  <h1 class="act-title">Inteiros: o menor tipo que cabe</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">O pandas usa 8 bytes por inteiro quando ninguém diz o contrário. Para uma coluna de zonas, que vai de 1 a 265, isso é caixa demais para pouco conteúdo. Esta atividade mostra como escolher a caixa certa, e o que acontece quando ela é pequena demais.</p>
+
+    <h2>Os intervalos</h2>
+    <p>Cada tipo inteiro guarda valores dentro de um intervalo fixo. Quanto mais bytes, maior o intervalo:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>tipo</th><th>bytes</th><th>menor valor</th><th>maior valor</th></tr></thead>
+        <tbody>
+          <tr><td><code>int8</code></td><td>1</td><td>&minus;128</td><td>127</td></tr>
+          <tr><td><code>int16</code></td><td>2</td><td>&minus;32.768</td><td>32.767</td></tr>
+          <tr><td><code>int32</code></td><td>4</td><td>&minus;2.147.483.648</td><td>2.147.483.647</td></tr>
+          <tr><td><code>int64</code></td><td>8</td><td>cerca de &minus;9,2 &times; 10<sup>18</sup></td><td>cerca de 9,2 &times; 10<sup>18</sup></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Não precisa decorar os números. Você vai consultá-los com <code>numpy.iinfo("int16")</code>, que devolve o menor e o maior valor de cada tipo. Basta guardar a ideia: cada byte a mais multiplica o intervalo por 256.</p>
+
+    <h2>O método, em três passos</h2>
+    <ol>
+      <li><strong>Olhe os extremos:</strong> o <code>min()</code> e o <code>max()</code> da coluna;</li>
+      <li><strong>Escolha o menor tipo cujo intervalo contém os dois:</strong> zonas de 1 a 265 não cabem no <code>int8</code> (vai até 127), mas cabem no <code>int16</code>;</li>
+      <li><strong>Converta e confira:</strong> depois do <code>astype</code>, compare com a coluna original para provar que nenhum valor mudou.</li>
+    </ol>
+    <p>O terceiro passo parece exagero. A próxima seção mostra por que não é.</p>
+
+    <h2>O que acontece quando a caixa é pequena demais</h2>
+    <p>Cinco IDs de zona, de propósito na fronteira do <code>int8</code>:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+zone_ids = pd.Series([1, 127, 128, 132, 265], dtype="int32")
+
+print("int32:", zone_ids.tolist())
+print("int16:", zone_ids.astype("int16").tolist())
+print("int8 :", zone_ids.astype("int8").tolist())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>int32: [1, 127, 128, 132, 265]
+int16: [1, 127, 128, 132, 265]
+int8 : [1, 127, -128, -124, 9]</div>
+</div>
+
+    <p>Com <code>int16</code>, os cinco valores passam intactos. Com <code>int8</code>, o 1 e o 127 passam, e depois vem o problema:</p>
+    <ul>
+      <li>128 virou &minus;128;</li>
+      <li>132 virou &minus;124;</li>
+      <li>265 virou 9.</li>
+    </ul>
+    <p>Nenhum erro, nenhum aviso. O <code>astype</code> não confere se o valor cabe. Ele guarda só os bits que cabem no espaço novo, e o número que sobra é outro. Isso se chama <strong>overflow</strong>.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 180" role="img" aria-label="No int8, somar 1 a 127 dá menos 128">
+        <defs><marker id="ah-d02-wrap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-bad" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="22">int8: 256 valores possíveis, de −128 a 127</text>
+        <rect class="fig-box" x="20" y="60" width="72" height="40" rx="4"/><text class="fig-t" x="56" y="85" text-anchor="middle">124</text>
+        <rect class="fig-box" x="106" y="60" width="72" height="40" rx="4"/><text class="fig-t" x="142" y="85" text-anchor="middle">125</text>
+        <rect class="fig-box" x="192" y="60" width="72" height="40" rx="4"/><text class="fig-t" x="228" y="85" text-anchor="middle">126</text>
+        <rect class="fig-box" x="278" y="60" width="72" height="40" rx="4"/><text class="fig-t" x="314" y="85" text-anchor="middle">127</text>
+        <rect class="fig-box-bad" x="364" y="60" width="72" height="40" rx="4"/><text class="fig-t bad" x="400" y="85" text-anchor="middle">−128</text>
+        <rect class="fig-box-bad" x="450" y="60" width="72" height="40" rx="4"/><text class="fig-t bad" x="486" y="85" text-anchor="middle">−127</text>
+        <rect class="fig-box-bad" x="536" y="60" width="72" height="40" rx="4"/><text class="fig-t bad" x="572" y="85" text-anchor="middle">−126</text>
+        <rect class="fig-box-bad" x="622" y="60" width="72" height="40" rx="4"/><text class="fig-t bad" x="658" y="85" text-anchor="middle">−125</text>
+        <path class="fig-line bad" d="M318,58 C334,36 382,36 396,58" marker-end="url(#ah-d02-wrap)"/>
+        <text class="fig-t sm bad" x="357" y="38" text-anchor="middle">+1</text>
+        <text class="fig-t dim" x="20" y="134">128 vira −128 · 132 vira −124 · 265 vira 9</text>
+        <text class="fig-t sm bad" x="20" y="160">o valor passa do fim e volta pelo começo, sem erro e sem aviso</text>
+      </svg>
+      <figcaption>Depois do 127, o <code>int8</code> não tem para onde ir: o próximo valor é o primeiro da fila, &minus;128. É assim que 128 vira &minus;128, e 265 dá mais uma volta até chegar em 9.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pense no hodômetro de um carro antigo, com seis dígitos. Depois de 999.999 km, ele volta a mostrar 000.000. O carro continua andando; quem perde a informação é o mostrador. O <code>int8</code> é um hodômetro com 256 posições.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> o hodômetro volta para zero. O <code>int8</code> volta para o número mais negativo, &minus;128, porque metade das posições é reservada para os negativos.</p>
+    </div>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> o pandas avisaria se um valor não coubesse no tipo novo.</p>
+      <p><strong>Na verdade</strong>, o <code>astype</code> para um inteiro do NumPy (<code>int8</code>, <code>int16</code>, com letra minúscula) converte em silêncio. Na coluna real <code>PULocationID</code>, um <code>astype("int8")</code> muda o valor de 2.303.392 das 2.964.624 linhas.</p>
+      <p><strong>Por quê:</strong> essa conversão copia os bits que cabem no espaço novo, e é rápida justamente por não conferir nada. Quem confere é você, com o <code>min()</code> e o <code>max()</code> antes e a comparação depois. A atividade 06 apresenta um tipo que confere sozinho.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Escolha o menor tipo inteiro cujo intervalo contém o <code>min()</code> e o <code>max()</code> da coluna, e confira depois do cast, porque o <code>astype</code> não avisa quando um valor não cabe.</p>
+    </div>
+
+    <div class="predict" data-predict="d02-c2">
+      <div class="predict-title">Pare e confira</div>
+      <p>A coluna <code>VendorID</code> tem os valores 1, 2 e 6. Qual o menor tipo inteiro que guarda essa coluna, e quantos MB ela passa a ocupar, com 2.964.624 linhas?</p>
+      <textarea placeholder="tipo e MB"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px"><code>int8</code>, porque 1 e 6 estão entre &minus;128 e 127. Com 1 byte por linha, são 2.964.624 bytes, ou 3,0 MB. No arquivo ela vem como <code>int32</code>, com 11,9 MB.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="video" data-title="Nulos: por que um inteiro vira float" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 06</span></div>
+  <h1 class="act-title">Nulos: por que um inteiro vira float</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">Na atividade 04, a contagem de passageiros apareceu como <code>float64</code>. Ninguém transporta 1,5 passageiro. O culpado é um único detalhe: algumas corridas não têm o número de passageiros preenchido.</p>
+
+    <p>O curioso é que o arquivo não tem culpa. No Parquet, <code>passenger_count</code> está gravada como <code>int64</code>, porque o formato sabe guardar nulos em qualquer tipo, numa estrutura à parte. Quem troca para <code>float64</code> é o pandas, na hora de entregar a coluna nos tipos do NumPy. O exemplo pequeno mostra por quê.</p>
+
+    <h2>O exemplo pequeno</h2>
+    <p>Seis corridas, uma delas sem o número de passageiros:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+passengers = pd.Series([1, 2, None, 1, 3, 1])
+print(passengers.dtype, passengers.tolist())
+
+as_int = passengers.astype("Int8")
+print(as_int.dtype, as_int.tolist())
+print("bytes:", passengers.memory_usage(index=False), "-&gt;", as_int.memory_usage(index=False))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>float64 [1.0, 2.0, nan, 1.0, 3.0, 1.0]
+Int8 [1, 2, &lt;NA&gt;, 1, 3, 1]
+bytes: 48 -&gt; 12</div>
+</div>
+
+    <p>Leia as três linhas da saída com calma.</p>
+    <h3>Linha 1 · o pandas escolheu float</h3>
+    <p>Você passou inteiros e um <code>None</code>. O pandas precisava de um jeito de guardar "não tem valor" no meio de números, e o jeito clássico é o <strong>NaN</strong>. O problema é que o NaN só existe nos tipos de ponto flutuante. Um <code>int64</code> não tem nenhuma combinação de bits reservada para "ausente". Então o pandas transformou a coluna inteira em <code>float64</code>: todo 1 virou 1.0, e o ausente virou <code>nan</code>.</p>
+    <h3>Linha 2 · o inteiro anulável</h3>
+    <p>O <code>"Int8"</code>, com I maiúsculo, é um tipo diferente do <code>int8</code>. Ele guarda dois arrays lado a lado: os valores, com 1 byte cada, e uma <strong>máscara</strong>, que diz para cada posição se o valor existe ou não. O ausente aparece como <code>&lt;NA&gt;</code>, e os outros voltam a ser inteiros de verdade.</p>
+    <h3>Linha 3 · o custo</h3>
+    <p>De 48 bytes para 12: seis valores de 1 byte mais seis posições de máscara de 1 byte. Ainda é um quarto do <code>float64</code>.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>posição</th><th>valor guardado</th><th>máscara: tem valor?</th><th>o que você vê</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>1</td><td>sim</td><td>1</td></tr>
+          <tr><td>1</td><td>2</td><td>sim</td><td>2</td></tr>
+          <tr><td>2</td><td>(qualquer coisa)</td><td>não</td><td><code>&lt;NA&gt;</code></td></tr>
+          <tr><td>3</td><td>1</td><td>sim</td><td>1</td></tr>
+          <tr><td>4</td><td>3</td><td>sim</td><td>3</td></tr>
+          <tr><td>5</td><td>1</td><td>sim</td><td>1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A tabela mostra o truque: o valor guardado na posição 2 não importa, porque a máscara diz que ele não existe.</p>
+
+    <h2>Um bônus: o inteiro anulável confere o intervalo</h2>
+    <p>Lembra do <code>astype("int8")</code> que transformou 265 em 9 sem avisar, na atividade 05? Os tipos anuláveis não fazem isso. Antes de converter, eles conferem se cada valor cabe:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+zone_ids = pd.Series([1, 265], dtype="int32")
+
+print("int8:", zone_ids.astype("int8").tolist())
+try:
+    zone_ids.astype("Int8")
+except TypeError as error:
+    print("Int8:", error)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>int8: [1, 9]
+Int8: cannot safely cast non-equivalent int32 to int8</div>
+</div>
+
+    <p>O mesmo 265, dois destinos. O <code>int8</code> do NumPy deu a volta e entregou 9. O <code>"Int8"</code> do pandas recusou a conversão com um <code>TypeError</code>. Um erro na hora certa é muito melhor que um número errado que segue pelo pipeline, então o tipo anulável também serve de proteção, mesmo em colunas sem nulos.</p>
+
+    <h2>No arquivo real</h2>
+    <p>As mesmas duas colunas do desembarque, agora com os tipos ajustados. <code>DOLocationID</code> usa o método da atividade 05 e <code>passenger_count</code> usa o inteiro anulável:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">dropoffs = pd.read_parquet(PATH, columns=DEMO_COLUMNS)
+print(dropoffs.dtypes.to_dict())
+print("DOLocationID range:", dropoffs["DOLocationID"].min(), "to", dropoffs["DOLocationID"].max())
+print("passenger_count nulls:", dropoffs["passenger_count"].isna().sum(),
+      "| max:", dropoffs["passenger_count"].max())
+
+slim = dropoffs.astype({"DOLocationID": "int16", "passenger_count": "Int8"})
+before = dropoffs.memory_usage(deep=True, index=False) / 1e6
+after = slim.memory_usage(deep=True, index=False) / 1e6
+print(pd.DataFrame({"before_mb": before, "after_mb": after}).round(1))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>{'DOLocationID': dtype('int32'), 'passenger_count': dtype('float64')}
+DOLocationID range: 1 to 265
+passenger_count nulls: 140162 | max: 9.0
+                 before_mb  after_mb
+DOLocationID          11.9       5.9
+passenger_count       23.7       5.9</div>
+</div>
+
+    <p>A saída confirma, passo a passo, o que você fez à mão:</p>
+    <ol>
+      <li><strong>Os tipos de origem:</strong> <code>int32</code> e <code>float64</code>;</li>
+      <li><strong>Os extremos:</strong> <code>DOLocationID</code> de 1 a 265, então <code>int16</code>. Os passageiros vão até 9, com 140.162 nulos, então <code>"Int8"</code>;</li>
+      <li><strong>O resultado:</strong> 11,9 MB para 5,9 MB e 23,7 MB para 5,9 MB. Os 5,9 MB do <code>"Int8"</code> são os 3,0 MB dos valores mais os 3,0 MB da máscara.</li>
+    </ol>
+
+    <div class="callout tip">
+      <div class="callout-title">Dá para o pandas já ler certo?</div>
+      <p>Dá, com <code>pd.read_parquet(PATH, dtype_backend="numpy_nullable")</code>. A contagem já chega como <code>Int64</code>, sem passar por <code>float64</code>. Ele resolve o tipo, mas não o tamanho: o <code>Int64</code> ainda usa 8 bytes por valor, e todas as colunas ganham máscara, até as que não têm nulos. A economia continua vindo do cast para o menor tipo.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Uma coluna inteira com nulos chega como <code>float64</code> porque o NaN só existe em ponto flutuante; o inteiro anulável (<code>"Int8"</code>, <code>"Int16"</code>...) guarda os valores inteiros e uma máscara de ausentes, e ainda recusa valores que não cabem.</p>
+    </div>
+
+    <div class="predict" data-predict="d02-c3">
+      <div class="predict-title">Pare e confira</div>
+      <p>1. Qual a diferença entre <code>"int8"</code> e <code>"Int8"</code>?</p>
+      <p>2. A coluna <code>RatecodeID</code> chega como <code>float64</code>, vai de 1 a 99 e tem nulos. Que tipo você escolheria?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. O <code>int8</code> (minúsculo) é o inteiro do NumPy, que não aceita ausentes. O <code>"Int8"</code> (maiúsculo) é o inteiro anulável do pandas, que guarda uma máscara ao lado dos valores.</p>
+        <p>2. <code>"Int8"</code>: 99 cabe no intervalo de &minus;128 a 127, e os nulos exigem a versão anulável. A coluna cai de 23,7 MB para 5,9 MB.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="video" data-title="category: guardar o código, não o texto" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 07</span></div>
+  <h1 class="act-title"><code>category</code>: guardar o código, não o texto</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">Algumas colunas repetem os mesmos poucos valores milhões de vezes: a forma de pagamento, o borough, o tipo de veículo. Guardar o texto inteiro em cada linha é desperdício. O tipo <code>category</code> resolve isso com uma ideia muito antiga: a legenda.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Num mapa, ninguém escreve "hospital" ao lado de cada hospital. O mapa desenha um símbolo pequeno e, no canto, uma legenda diz o que o símbolo significa. O nome aparece uma vez só, na legenda, e cada ponto do mapa carrega só o símbolo.</p>
+      <p>O <code>category</code> faz o mesmo: guarda cada texto diferente uma vez (as <strong>categorias</strong>, que são a legenda) e, em cada linha, um número pequeno (o <strong>código</strong>, que é o símbolo).</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> num mapa com milhões de símbolos diferentes, a legenda vira um livro, e o mapa fica pior do que se cada ponto tivesse o nome escrito. O <code>category</code> tem exatamente esse limite, e a atividade 09 mede.</p>
+    </div>
+
+    <h2>O exemplo real</h2>
+    <p>A coluna <code>payment_type</code> guarda códigos de 0 a 4. Para deixar o efeito bem visível, o código abaixo primeiro traduz cada código no nome da forma de pagamento, segundo o dicionário de dados da TLC, e depois compara o texto com o <code>category</code>:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">LABELS = {0: "flex fare", 1: "credit card", 2: "cash", 3: "no charge", 4: "dispute"}
+
+payment = pd.read_parquet(PATH, columns=["payment_type"])["payment_type"].map(LABELS)
+as_category = payment.astype("category")
+
+print(f"text    : {payment.memory_usage(deep=True, index=False) / 1e6:5.1f} MB  (dtype {payment.dtype})")
+print(f"category: {as_category.memory_usage(deep=True, index=False) / 1e6:5.1f} MB")
+print("categories  :", list(as_category.cat.categories))
+print("first codes :", as_category.cat.codes.head(6).tolist())
+print("first values:", payment.head(6).tolist())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>text    :  53.1 MB  (dtype str)
+category:   3.0 MB
+categories  : ['cash', 'credit card', 'dispute', 'flex fare', 'no charge']
+first codes : [0, 1, 1, 1, 1, 1]
+first values: ['cash', 'credit card', 'credit card', 'credit card', 'credit card', 'credit card']</div>
+</div>
+
+    <p>Vamos por partes:</p>
+    <ul>
+      <li><strong>Texto:</strong> 53,1 MB. Cada linha guarda a sua posição (8 bytes) e os seus caracteres, e "credit card" tem 11 caracteres;</li>
+      <li><strong>category:</strong> 3,0 MB, quase 18 vezes menos. Por linha, sobra 1 byte de código;</li>
+      <li><strong><code>categories</code>:</strong> os 5 textos diferentes, guardados uma vez cada. O pandas os coloca em ordem alfabética, por isso <code>cash</code> veio primeiro;</li>
+      <li><strong><code>codes</code>:</strong> o que cada linha guarda de fato. O <code>0</code> aponta para a posição 0 da legenda (<code>cash</code>) e o <code>1</code> aponta para <code>credit card</code>. As duas últimas linhas da saída mostram a mesma informação dos dois jeitos.</li>
+    </ul>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 270" role="img" aria-label="Uma coluna de texto vira uma coluna de códigos mais uma legenda com cinco categorias">
+        <defs><marker id="ah-d02-cat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="24">texto repetido em cada linha</text>
+        <rect class="fig-box" x="20" y="36" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="54">cash</text>
+        <rect class="fig-box" x="20" y="68" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="86">credit card</text>
+        <rect class="fig-box" x="20" y="100" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="118">credit card</text>
+        <rect class="fig-box" x="20" y="132" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="150">credit card</text>
+        <rect class="fig-box" x="20" y="164" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="182">credit card</text>
+        <rect class="fig-box" x="20" y="196" width="150" height="26" rx="4"/><text class="fig-t sm" x="30" y="214">credit card</text>
+        <line class="fig-line" x1="182" y1="128" x2="236" y2="128" marker-end="url(#ah-d02-cat)"/>
+        <text class="fig-t sm mut" x="250" y="24">códigos</text>
+        <rect class="fig-box-hl" x="250" y="36" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="54" text-anchor="middle">0</text>
+        <rect class="fig-box-hl" x="250" y="68" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="86" text-anchor="middle">1</text>
+        <rect class="fig-box-hl" x="250" y="100" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="118" text-anchor="middle">1</text>
+        <rect class="fig-box-hl" x="250" y="132" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="150" text-anchor="middle">1</text>
+        <rect class="fig-box-hl" x="250" y="164" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="182" text-anchor="middle">1</text>
+        <rect class="fig-box-hl" x="250" y="196" width="44" height="26" rx="4"/><text class="fig-t sm" x="272" y="214" text-anchor="middle">1</text>
+        <text class="fig-t sm mut" x="350" y="24">categorias: cada texto uma vez (a legenda)</text>
+        <rect class="fig-box-ok" x="350" y="36" width="230" height="26" rx="4"/><text class="fig-t sm" x="362" y="54">0 → cash</text>
+        <rect class="fig-box-ok" x="350" y="68" width="230" height="26" rx="4"/><text class="fig-t sm" x="362" y="86">1 → credit card</text>
+        <rect class="fig-box" x="350" y="100" width="230" height="26" rx="4"/><text class="fig-t sm dim" x="362" y="118">2 → dispute</text>
+        <rect class="fig-box" x="350" y="132" width="230" height="26" rx="4"/><text class="fig-t sm dim" x="362" y="150">3 → flex fare</text>
+        <rect class="fig-box" x="350" y="164" width="230" height="26" rx="4"/><text class="fig-t sm dim" x="362" y="182">4 → no charge</text>
+        <text class="fig-t sm dim" x="20" y="252">53,1 MB de texto → 3,0 MB: 1 byte de código por linha, mais 5 textos guardados uma vez</text>
+      </svg>
+      <figcaption>As seis primeiras linhas da coluna real. À esquerda, o texto repetido. No meio, o que o <code>category</code> guarda por linha. À direita, a legenda, guardada uma vez para a coluna inteira.</figcaption>
+    </figure>
+
+    <h2>E quando o código já é um número?</h2>
+    <p>No arquivo, <code>payment_type</code> não é texto: é um <code>int64</code> com valores de 0 a 4. O <code>category</code> também funciona aqui. A legenda passa a ser os números 0 a 4, e cada linha guarda um código de 1 byte. Você vai medir isso no exercício S2.3, e comparar com a outra opção que você já conhece: um <code>int8</code>.</p>
+
+    <h2>O detalhe que confunde: comparar com o tipo certo</h2>
+    <p>As categorias guardam o valor com o tipo original dele. Se as categorias são números, comparar com texto não encontra nada:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+payment = pd.Series([1, 2, 1, 1]).astype("category")
+
+print("categories:", list(payment.cat.categories))
+print('== "1" -&gt;', (payment == "1").sum(), "rows")
+print("== 1   -&gt;", (payment == 1).sum(), "rows")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>categories: [1, 2]
+== "1" -&gt; 0 rows
+== 1   -&gt; 3 rows</div>
+</div>
+
+    <p>As categorias são os inteiros 1 e 2. A comparação com o texto <code>"1"</code> devolve zero linhas, sem erro. Num filtro, isso vira um DataFrame vazio e um relatório em branco. Compare sempre com o mesmo tipo que está nas categorias.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>category</code> guarda cada valor diferente uma vez e, por linha, só um código pequeno; ele brilha em colunas com poucos valores repetidos muitas vezes.</p>
+    </div>
+
+    <div class="predict" data-predict="d02-c4">
+      <div class="predict-title">Pare e confira</div>
+      <p>Por que o <code>category</code> economiza tanto na forma de pagamento? Responda usando as palavras "legenda" e "código".</p>
+      <textarea placeholder="sua resposta"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">Porque a coluna tem só 5 valores diferentes repetidos quase 3 milhões de vezes. A legenda guarda os 5 textos uma vez, e cada linha guarda só um código de 1 byte que aponta para a legenda. Sem o <code>category</code>, cada linha guardaria o texto inteiro.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="video" data-title="Dinheiro fica em float64" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 08</span></div>
+  <h1 class="act-title">Dinheiro fica em <code>float64</code></h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">Se dá para reduzir inteiros, por que não reduzir também os decimais? O <code>float32</code> ocupa metade do <code>float64</code>. Nas três colunas decimais dos exercícios, a distância, a tarifa e a gorjeta, isso economizaria 35,6 MB. Esta atividade mostra o preço dessa economia.</p>
+
+    <h2>Precisão</h2>
+    <p>Um número decimal na memória é guardado como uma aproximação em base 2. O <code>float64</code> acerta uns 15 dígitos significativos. O <code>float32</code>, uns 7. "Dígitos significativos" contam a partir do primeiro algarismo que não é zero, somando os da parte inteira e os da parte decimal.</p>
+    <p>Na prática:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import numpy as np
+
+fares = pd.read_parquet(PATH, columns=["fare_amount"])["fare_amount"]
+
+print("one fare   :", fares.iloc[0], "-&gt;", float(np.float32(fares.iloc[0])))
+print("float64 sum:", f"{fares.sum():,.2f}")
+print("float32 sum:", f"{float(fares.astype('float32').sum()):,.2f}")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>one fare   : 17.7 -&gt; 17.700000762939453
+float64 sum: 53,882,224.76
+float32 sum: 53,882,224.00</div>
+</div>
+
+    <p>Leia de cima para baixo:</p>
+    <ul>
+      <li><strong>Uma tarifa:</strong> 17.7 em <code>float32</code> vira 17.700000762939453. A diferença está na sétima casa decimal. Numa corrida isolada, ninguém nota;</li>
+      <li><strong>O total do mês em <code>float64</code>:</strong> 53.882.224,76, com 10 dígitos significativos. Cabe com folga nos 15 do <code>float64</code>;</li>
+      <li><strong>O mesmo total em <code>float32</code>:</strong> 53.882.224,00. Os 10 dígitos não cabem em 7, e os centavos sumiram. O total do mês ficou 76 centavos menor, sem nenhum aviso.</li>
+    </ul>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pense numa régua. O <code>float64</code> é uma régua com marcações finíssimas, e o <code>float32</code> é uma régua com bem menos marcações. Um número que cai entre duas marcações é arredondado para a mais próxima.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> numa régua comum, as marcações têm sempre a mesma distância. Nos floats, as marcações ficam mais espaçadas conforme o número cresce. Perto de 17, duas marcações vizinhas do <code>float32</code> ficam a uns 0,000002 de distância. Perto de 54 milhões, ficam a 4 dólares uma da outra, e os centavos não existem mais.</p>
+    </div>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> o <code>float32</code> é seguro porque cada tarifa individual continua quase igual.</p>
+      <p><strong>Na verdade</strong>, o problema aparece nas somas, que são exatamente o que um relatório faz. O total perde precisão porque ele, sim, é um número grande.</p>
+      <p><strong>Por quê:</strong> o espaço entre dois números que o <code>float32</code> consegue representar cresce com o tamanho do número. Valor monetário, que vai ser somado, fica em <code>float64</code>. Reduza IDs, códigos e contagens, não dinheiro.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>float32</code> tem uns 7 dígitos de precisão, e um total em dinheiro facilmente passa disso; por isso valores que vão ser somados ficam em <code>float64</code>.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="video" data-title="Quando isso NÃO ajuda" data-min="8" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D02 &middot; Atividade 09</span></div>
+  <h1 class="act-title">Quando isso NÃO ajuda</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">Toda técnica tem um limite. Saber onde ele está é o que diferencia quem entendeu de quem decorou, e é também uma ótima resposta de entrevista. Aqui estão os três limites de <code>columns=</code> e dos tipos menores, cada um medido.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import time
+
+CSV = "data/yellow_tripdata_2024-01.csv"   # same month, written once with trips.to_csv(CSV, index=False)
+COLS = ["DOLocationID", "passenger_count"]
+
+for label, read in [("parquet, columns=", lambda: pd.read_parquet(PATH, columns=COLS)),
+                    ("csv, usecols=    ", lambda: pd.read_csv(CSV, usecols=COLS))]:
+    start = time.perf_counter()
+    df = read()
+    print(f"{label} {time.perf_counter() - start:5.2f}s  {df.memory_usage(deep=True).sum() / 1e6:5.1f} MB")
+
+pickup = pd.read_parquet(PATH, columns=["tpep_pickup_datetime"])["tpep_pickup_datetime"]
+print("distinct pickup times:", pickup.nunique())
+print(f"datetime64: {pickup.memory_usage(deep=True) / 1e6:.1f} MB"
+      f" | category: {pickup.astype('category').memory_usage(deep=True) / 1e6:.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>parquet, columns=  0.06s   35.6 MB
+csv, usecols=      0.46s   47.4 MB
+distinct pickup times: 1575706
+datetime64: 23.7 MB | category: 24.5 MB</div>
+</div>
+
+    <h2>Limite 1 · CSV não é colunar</h2>
+    <p>As duas primeiras linhas leem as mesmas duas colunas. Do Parquet, 0,06 s. Do CSV, com <code>usecols=</code>, 0,46 s, quase oito vezes mais.</p>
+    <p>Se você reparou que o Parquet levou 0,02 s na atividade 04 e 0,06 s aqui, reparou certo. Tempos tão curtos variam de uma execução para outra. Compare a ordem de grandeza, não o centésimo.</p>
+    <p>O motivo é o desenho da D01. No CSV, os valores de uma coluna estão espalhados por todas as linhas. O <code>usecols=</code> economiza memória, porque só guarda as colunas pedidas, mas o leitor ainda precisa percorrer os 311 MB do arquivo, linha por linha, separando os campos.</p>
+    <p>Repare também na memória: 47,4 MB contra 35,6 MB. O CSV é só texto e não guarda tipos, então o pandas adivinha. Para <code>DOLocationID</code>, adivinhou <code>int64</code>, com 8 bytes, em vez do <code>int32</code> que o Parquet traz gravado.</p>
+    <p>Se um dado chega em CSV e vai ser lido muitas vezes, converter uma vez para Parquet costuma valer mais que qualquer ajuste de leitura.</p>
+
+    <h2>Limite 2 · category em coluna com muitos valores diferentes</h2>
+    <p>O horário de embarque tem 1.575.706 valores diferentes em 2.964.624 linhas. Como <code>datetime64</code>, ocupa 23,7 MB. Como <code>category</code>, 24,5 MB: <strong>mais</strong>.</p>
+    <p>É o limite da analogia da legenda. Com quase um valor diferente por linha, a legenda guarda quase todos os valores de novo, e ainda sobra um código por linha. A regra prática: <code>category</code> serve para colunas com poucos valores repetidos muitas vezes, como formas de pagamento, boroughs e status.</p>
+
+    <h2>Limite 3 · ajustar o tipo depois de ler não baixa o pico</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import resource
+
+
+def peak_mb() -&gt; float:
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e6   # KiB on Linux
+
+
+dropoffs = pd.read_parquet(PATH, columns=["DOLocationID", "passenger_count"])
+print(f"after read  : peak {peak_mb():6.1f} MB, frame {dropoffs.memory_usage(deep=True).sum() / 1e6:5.1f} MB")
+dropoffs = dropoffs.astype({"DOLocationID": "int16", "passenger_count": "Int8"})
+print(f"after astype: peak {peak_mb():6.1f} MB, frame {dropoffs.memory_usage(deep=True).sum() / 1e6:5.1f} MB")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>after read  : peak  237.8 MB, frame  35.6 MB
+after astype: peak  277.5 MB, frame  11.9 MB</div>
+</div>
+
+    <p>Esta é a mais traiçoeira, porque o DataFrame <em>diminuiu</em>: de 35,6 MB para 11,9 MB. Mesmo assim, o pico <strong>subiu</strong>, de 237,8 MB para 277,5 MB.</p>
+    <p>O <code>astype</code> monta as colunas novas antes de soltar as antigas. Por um instante, as duas versões existem juntas. Ajustar o tipo depois de ler reduz o que fica na memória durante o resto do script, mas não o pico da leitura, e é o pico que derruba um processo por falta de memória.</p>
+    <p>Se o problema é o pico, o caminho é ler menos (colunas, filtros na leitura, um pedaço por vez) ou usar uma ferramenta que não precisa ter tudo na memória ao mesmo tempo. O modo lazy do Polars, na D06, é uma delas.</p>
+
+    <h2>E quando nem as colunas certas cabem?</h2>
+    <p>Aí o pandas sozinho deixa de ser a ferramenta certa. Três saídas, em ordem crescente de esforço:</p>
+    <ol>
+      <li><strong>Ler em pedaços:</strong> o <code>pyarrow.parquet.ParquetFile.iter_batches</code> entrega o arquivo em lotes, e você processa um de cada vez;</li>
+      <li><strong>Polars em modo streaming:</strong> processa o arquivo em partes sem você escrever o laço;</li>
+      <li><strong>Levar o processamento até o dado:</strong> Spark, ou SQL no Athena, quando o dado está num data lake.</li>
+    </ol>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>columns=</code> só pula bytes em formato colunar, <code>category</code> só ajuda com poucos valores diferentes, e mudar o tipo depois de ler reduz a memória que fica, não o pico.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="note" data-title="Armadilhas: os bugs que não levantam exceção" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D02 &middot; Atividade 10</span></div>
+  <h1 class="act-title">Os bugs que não levantam exceção</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">Todos os casos abaixo apareceram nesta aula. Juntos, eles viram um checklist para qualquer vez que você mudar o tipo de uma coluna.</p>
+
+    <div class="traps">
+      <div class="trap">
+        <h3>Inteiro pequeno demais</h3>
+        <p><code>astype("int8")</code> em <code>PULocationID</code> muda o valor de 2.303.392 linhas sem erro (atividade 05). O merge seguinte não acha a zona, e as corridas ficam sem nome. Confira <code>min()</code> e <code>max()</code> antes do cast, e compare com a coluna original depois.</p>
+      </div>
+      <div class="trap">
+        <h3>Contagem que virou float</h3>
+        <p>Um <code>passenger_count</code> em <code>float64</code> parece inofensivo, mas é o sinal de que há nulos na coluna. Se alguém fizer <code>fillna(0)</code> "para virar inteiro", as corridas sem informação passam a ter zero passageiros, e a média cai. Use o inteiro anulável e deixe o ausente como ausente.</p>
+      </div>
+      <div class="trap">
+        <h3>Comparar uma category com o tipo errado</h3>
+        <p>Categorias numéricas comparadas com texto (<code>== "1"</code>) devolvem zero linhas, sem erro (atividade 07). Confira <code>cat.categories</code> antes de filtrar.</p>
+      </div>
+      <div class="trap">
+        <h3>Dinheiro em <code>float32</code></h3>
+        <p>Cada tarifa parece igual, mas o total do mês perde 76 centavos (atividade 08). O erro só aparece quando alguém confere o total com outra fonte.</p>
+      </div>
+      <div class="trap">
+        <h3><code>category</code> em coluna de alta cardinalidade</h3>
+        <p>Com um valor diferente quase por linha, a coluna fica maior, e não menor (atividade 09). Olhe o <code>nunique()</code> antes.</p>
+      </div>
+      <div class="trap">
+        <h3>"Converti os tipos, então o pico caiu"</h3>
+        <p>O DataFrame caiu, o pico subiu (atividade 09). Meça o pico; não deduza.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="lab" data-title="Hora da prática: S2.1 a S2.3 e entrega" data-min="26" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D02 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Exercícios S2.1 a S2.3 e entrega</h1>
+  <div class="act-meta">26 min &middot; arquivo <code>exercises/data-at-scale/scale02.py</code></div>
+  <div class="prose">
+    <p class="lead">Três degraus: investigar as colunas, escrever uma função com um roteiro dado, e aplicar tudo sozinho nas cinco colunas dos exercícios.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S2.1</span><h2>Investigar antes de converter</h2><span class="ex-kind">modificar</span></div>
+      <p>Comece pelo código da atividade 06, o das duas colunas do desembarque. Modifique-o para ler as cinco colunas dos exercícios (<code>PULocationID</code>, <code>payment_type</code>, <code>trip_distance</code>, <code>fare_amount</code> e <code>tip_amount</code>) e imprimir, para cada uma: o dtype, o mínimo, o máximo, a quantidade de nulos e o número de valores diferentes (<code>nunique()</code>).</p>
+      <p>Ainda não converta nada. Antes de rodar, preveja num comentário: quais dessas cinco colunas podem ir para um tipo menor sem perder informação?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <p>Duas podem encolher, e três devem ficar como estão:</p>
+          <ul>
+            <li><code>PULocationID</code>: <code>int32</code>, de 1 a 265, sem nulos, 260 valores diferentes. Cabe em <code>int16</code>;</li>
+            <li><code>payment_type</code>: <code>int64</code>, de 0 a 4, sem nulos, 5 valores diferentes. Cabe em <code>int8</code>, e também é um caso clássico de <code>category</code>;</li>
+            <li><code>trip_distance</code>, <code>fare_amount</code> e <code>tip_amount</code>: <code>float64</code>, com casas decimais e valores que vão ser somados. Ficam.</li>
+          </ul>
+          <p>Onde escorregam: olhar só o máximo. O mínimo importa tanto quanto. <code>fare_amount</code> vai de &minus;899 a 5.000, e <code>tip_amount</code> de &minus;80 a 428: são os estornos que a D03 vai mostrar. Quem supõe que tarifa e gorjeta são sempre positivas erra tanto na escolha do tipo quanto na análise.</p>
+          <p>Outro escorregão: supor em vez de medir. O mínimo de <code>payment_type</code> é 0, e esse 0 aparece em 140.162 corridas, exatamente as mesmas em que <code>passenger_count</code> é nulo. Nada no nome das colunas avisa isso. O <code>min()</code> e o <code>value_counts()</code> mostram o que o arquivo tem, não o que você espera dele.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S2.2</span><h2>Uma função que escolhe o tipo</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Escreva <code>smallest_int_dtype(series: pd.Series) -&gt; str</code>, que devolve o nome do menor tipo inteiro que guarda a série sem perder nenhum valor: <code>"int8"</code>, <code>"int16"</code>, <code>"int32"</code> ou <code>"int64"</code>. Se a série tiver nulos, devolva a versão anulável: <code>"Int8"</code>, <code>"Int16"</code> e assim por diante.</p>
+      <p>Aplique a função em <code>VendorID</code>, <code>PULocationID</code>, <code>DOLocationID</code>, <code>payment_type</code>, <code>passenger_count</code> e <code>RatecodeID</code>, e imprima uma tabela com o tipo escolhido e os MB antes e depois. Para cada coluna, prove com uma comparação que a conversão não mudou nenhum valor.</p>
+      <p>O roteiro, como comentários para você preencher:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. get the column's min and max (they ignore nulls)
+# 2. try int8, int16, int32 and int64 in order; numpy.iinfo(name) gives each range
+# 3. return the first type whose range contains both min and max
+# 4. if the column has nulls, return the nullable name instead ("Int8" instead of "int8")
+# 5. cast, then prove nothing changed by comparing with the original column</code></pre>
+</div>
+      <p>Antes de rodar, preveja num comentário o tipo que cada uma das seis colunas vai receber.</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <p>A tabela que a solução de referência produz:</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>coluna</th><th>tipo escolhido</th><th>antes</th><th>depois</th></tr></thead>
+              <tbody>
+                <tr><td><code>VendorID</code></td><td><code>int8</code></td><td>11,9 MB</td><td>3,0 MB</td></tr>
+                <tr><td><code>PULocationID</code></td><td><code>int16</code></td><td>11,9 MB</td><td>5,9 MB</td></tr>
+                <tr><td><code>DOLocationID</code></td><td><code>int16</code></td><td>11,9 MB</td><td>5,9 MB</td></tr>
+                <tr><td><code>payment_type</code></td><td><code>int8</code></td><td>23,7 MB</td><td>3,0 MB</td></tr>
+                <tr><td><code>passenger_count</code></td><td><code>Int8</code></td><td>23,7 MB</td><td>5,9 MB</td></tr>
+                <tr><td><code>RatecodeID</code></td><td><code>Int8</code></td><td>23,7 MB</td><td>5,9 MB</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>As seis colunas passam de 106,7 MB para 29,6 MB, e todas as comparações confirmam que nenhum valor mudou. Se você somar a coluna "antes" da tabela, vai dar 106,8: a diferença é só o arredondamento de cada linha.</p>
+          <p>A comparação das colunas com nulos é onde quase todo mundo escorrega, e o resultado depende do que você compara. Num exemplo de três valores, <code>[1.0, 2.0, NaN]</code>:</p>
+          <ul>
+            <li><strong>Original contra a coluna <code>"Int8"</code>, com <code>==</code>:</strong> dá <code>[True, True, &lt;NA&gt;]</code>, e o <code>.all()</code> ignora o <code>&lt;NA&gt;</code> e devolve <code>True</code>. Parece certo, mas as posições nulas simplesmente não foram conferidas;</li>
+            <li><strong>Original contra a nova convertida de volta para <code>float64</code>, com <code>==</code>:</strong> dá <code>[True, True, False]</code>, porque <code>NaN == NaN</code> é falso. O <code>.all()</code> devolve <code>False</code> e diz que as colunas são diferentes, mesmo sendo iguais;</li>
+            <li><strong><code>Series.equals()</code> contra a nova convertida de volta para <code>float64</code>:</strong> devolve <code>True</code>. Ele trata dois ausentes na mesma posição como iguais. Sem a conversão de volta, devolve <code>False</code> só porque os dtypes são diferentes.</li>
+          </ul>
+          <p>Outro escorregão comum: testar <code>min &gt;= info.min</code> e esquecer o <code>max</code>, ou o contrário. Os dois extremos precisam caber. E uma proteção extra que vem de graça: se o cast final for para o tipo anulável, um erro de lógica na função vira um <code>TypeError</code>, em vez de uma coluna silenciosamente errada.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S2.3</span><h2>As cinco colunas dos exercícios, com prova</h2><span class="ex-kind">fazer sozinho</span></div>
+      <p>Leia só as cinco colunas dos exercícios e aplique os tipos que você decidiu no S2.1. Imprima uma tabela com os MB de cada coluna antes e depois, e o total.</p>
+      <p>Para <code>payment_type</code>, meça as duas opções, <code>int8</code> e <code>category</code>, e escolha uma.</p>
+      <p>Por escrito, em comentário: (a) qual das duas você escolheu para <code>payment_type</code> e por quê; (b) por que <code>fare_amount</code> e <code>tip_amount</code> continuam em <code>float64</code>.</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>coluna</th><th>antes</th><th>depois</th><th>tipo</th></tr></thead>
+              <tbody>
+                <tr><td><code>PULocationID</code></td><td>11,9 MB</td><td>5,9 MB</td><td><code>int32</code> &rarr; <code>int16</code></td></tr>
+                <tr><td><code>payment_type</code></td><td>23,7 MB</td><td>3,0 MB</td><td><code>int64</code> &rarr; <code>int8</code> ou <code>category</code></td></tr>
+                <tr><td><code>trip_distance</code>, <code>fare_amount</code>, <code>tip_amount</code></td><td>23,7 MB cada</td><td>23,7 MB cada</td><td><code>float64</code></td></tr>
+                <tr><td><strong>total</strong></td><td><strong>106,7 MB</strong></td><td><strong>80,0 MB</strong></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>(a) As duas opções dão os mesmos 3,0 MB: o <code>category</code> guarda um código de 1 byte por linha, e o <code>int8</code> guarda o próprio valor em 1 byte. A escolha é sobre o significado. O <code>category</code> diz "esta coluna só tem estes valores" e combina com rótulos de texto; o <code>int8</code> mantém o código como número, o que é mais simples se o resto do pipeline espera números. As duas respostas estão certas, desde que o motivo esteja escrito.</p>
+          <p>(b) Porque são valores em dinheiro que vão ser somados. Com as duas em <code>float32</code>, o total cairia para 56,3 MB, mas a soma das tarifas do mês perderia 76 centavos e a das gorjetas, 31 (9.889.600,31 viraria 9.889.600,00).</p>
+          <p>Onde escorregam: os três floats ainda são 71 MB dos 80, e é tentador mexer neles. O ganho aqui veio das duas colunas certas, e é isso que se espera numa revisão de código: economizar onde é seguro e dizer por que o resto ficou.</p>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale02.py</code> com as saídas em comentário embaixo de cada exercício, as previsões escritas antes e as respostas escritas do S2.3.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>Todo cast tem o <code>min()</code> e o <code>max()</code> conferidos antes?</li>
+        <li>Toda coluna convertida foi comparada com a original depois?</li>
+        <li>As comparações de colunas com nulos usam algo que trata ausente como igual a ausente?</li>
+        <li>Nenhum valor em dinheiro foi para <code>float32</code>?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 12 ==================== -->
+<article class="act" id="a12" data-kind="recap" data-title="Fechamento" data-min="8" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D02 &middot; Atividade 12</span></div>
+  <h1 class="act-title">Fechamento</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">Nesta aula, a economia veio de duas decisões pequenas e seguras: não ler o que não se usa e dar a cada coluna o tamanho de caixa que ela precisa. O cuidado foi saber onde cada decisão deixa de ser segura.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>No Parquet, <code>columns=</code> evita ler as colunas que você não pediu.</li>
+      <li>O menor tipo inteiro certo é o menor intervalo que contém o <code>min()</code> e o <code>max()</code>, e o <code>astype</code> não avisa quando um valor não cabe.</li>
+      <li>Uma coluna inteira com nulos chega como <code>float64</code>; o inteiro anulável resolve sem perder os ausentes.</li>
+      <li>O <code>category</code> guarda uma legenda e um código por linha, e só ajuda com poucos valores diferentes.</li>
+      <li>Dinheiro fica em <code>float64</code>, e ajustar tipos depois de ler não baixa o pico.</li>
+    </ol>
+
+    <h2>Teste-se</h2>
+    <div class="predict" data-predict="d02-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. Uma coluna de idade vai de 0 a 120, sem nulos. Que tipo, e quantos bytes por linha?</p>
+      <p>2. A mesma coluna, agora com algumas idades em branco. Que tipo?</p>
+      <p>3. Uma coluna de CPF tem um valor diferente por linha. Faz sentido usar <code>category</code>?</p>
+      <p>4. Por que um total de vendas em <code>float32</code> pode sair errado mesmo que cada venda pareça certa?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. <code>int8</code>, com 1 byte por linha: 0 e 120 cabem entre &minus;128 e 127.</p>
+        <p>2. <code>"Int8"</code>, o inteiro anulável: 1 byte de valor e 1 de máscara por linha.</p>
+        <p>3. Não. Com um valor diferente por linha, a legenda teria tantos itens quanto a coluna, e ainda haveria um código por linha. Ficaria maior.</p>
+        <p>4. Porque o <code>float32</code> tem uns 7 dígitos de precisão. Cada venda cabe nisso, mas o total, que é um número grande, não cabe, e os centavos se perdem na soma.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"How do you process a file that doesn't fit in memory?"</h2><span class="ex-kind">pandas</span></div>
+      <ul>
+        <li>First, read only the columns you need. With a columnar format like Parquet, that skips bytes on disk. Give your number: 418 MB down to 107 MB for one month of taxi data.</li>
+        <li>Then shrink types where it is safe: IDs to the smallest integer that fits their min and max, low-cardinality codes to <code>category</code>, nullable integers instead of floats. Money stays <code>float64</code>.</li>
+        <li>Remember that casting after the read lowers the steady state, not the peak. If the peak is the problem, read less or read in batches with <code>iter_batches</code>.</li>
+        <li>Past that point, change tools: Polars in lazy or streaming mode, Spark, or query the data where it lives with Athena.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"You cast the columns to smaller types and the DataFrame shrank, but the job still runs out of memory. Why?"</h2><span class="ex-kind">memória</span></div>
+      <ul>
+        <li>Casting after the read lowers the steady state, not the peak. The read already held every column at full width, and <code>astype</code> keeps the old and the new columns together for a moment.</li>
+        <li>Give the number: in my test the frame went from 35.6 MB to 11.9 MB, while the process peak went up, from 237.8 MB to 277.5 MB.</li>
+        <li>To lower the peak, read less: fewer columns, filters at read time, or batches with <code>iter_batches</code>. Or use an engine that streams, like Polars.</li>
+        <li>Measure the peak with <code>ru_maxrss</code>, one process per scenario, because it never goes down.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Próxima aula &mdash; D03: agregar</div>
+      <p>Com o DataFrame enxuto, chega a hora de fazer perguntas a ele: quantas corridas por zona, qual a tarifa média, e como comparar cada corrida com a média da própria zona. A D03 apresenta o <code>groupby</code> com um exemplo de seis corridas antes de ir para os 3 milhões.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/12</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D02</div>
+          <div class="lh-n">Ler menos e escolher tipos</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale02.py<span class="rs">o arquivo que você entrega</span></span></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/scale.html" target="_blank" rel="noopener">Scaling to large datasets<span class="rs">pandas · colunas, tipos e chunks</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/integer_na.html" target="_blank" rel="noopener">Nullable integer data type<span class="rs">pandas · Int8, Int16 e o &lt;NA&gt;</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/categorical.html" target="_blank" rel="noopener">Categorical data<span class="rs">pandas · categorias e códigos</span></a></li>
+        <li><a href="https://numpy.org/doc/stable/reference/generated/numpy.iinfo.html" target="_blank" rel="noopener">numpy.iinfo<span class="rs">NumPy · o intervalo de cada tipo inteiro</span></a></li>
+        <li><a href="https://docs.python.org/3/tutorial/floatingpoint.html" target="_blank" rel="noopener">Floating-point arithmetic<span class="rs">docs.python.org · por que 17.7 não é exatamente 17.7</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

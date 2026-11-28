@@ -97,8 +97,12 @@
     "R01": "o endereço como inteiro de 32 bits, prefixo e máscara, hosts por sub-rede, RFC 1918, subnetting de cabeça — e o <code>010</code> que vira 8",
     "R02": "notação, o /64, link-local, SLAAC e dual-stack; IP guardado como inteiro, o range join e <code>inet</code> no Postgres",
     "R03": "A, AAAA, CNAME e PTR, <code>in-addr.arpa</code> e <code>ip6.arpa</code>, consistência forward/reverse — e o ponto final que zera o join",
-    "D01": "<code>columns=</code> e dtypes medidos, named aggregations, <code>agg</code> contra <code>transform</code>, merge com <code>validate</code> — e o <code>tracemalloc</code> que vê 1,9 MB de 418",
-    "D02": "expressões, <code>.over()</code>, join, modo lazy e <code>explain()</code>, pandas contra Polars medido — e o <code>N/A</code> que deixa de ser nulo"
+    "D01": "por que 50 MB no disco viram 418 MB na memória, como medir o tamanho e o pico — e o <code>tracemalloc</code> que vê 1,9 MB de 418",
+    "D02": "<code>columns=</code>, o menor inteiro que cabe, nulos que viram float, <code>category</code> e dinheiro em <code>float64</code> — todos medidos",
+    "D03": "dividir, aplicar, combinar: named aggregations, <code>size</code> contra <code>count</code>, <code>agg</code> contra <code>transform</code> — e a média de médias que engana",
+    "D04": "<code>merge</code> com <code>how</code>, <code>validate</code> e <code>assert</code>, a chave repetida passo a passo, o <code>N/A</code> que vira nulo — e o <code>apply</code> medido",
+    "D05": "expressões e contextos, <code>.over()</code>, join com <code>validate</code>, memória medida na unidade certa — e os bugs de quem migra do pandas",
+    "D06": "<code>scan_parquet</code>, <code>explain()</code> e pushdown, o <code>collect()</code> no meio do caminho, a ponte para o Spark — e o filtro que trata nulo diferente"
   };
 
   /* ---------- progresso do curso ---------- */
