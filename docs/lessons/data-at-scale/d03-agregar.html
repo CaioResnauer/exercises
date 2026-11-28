@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agregar: groupby, agg e transform</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D03" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="3">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D03 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">03 min &middot; pré-requisito: a D02</div>
+  <div class="prose">
+    <p class="lead">Nas duas primeiras aulas, você aprendeu a ler os dados gastando pouco. Agora começa a parte que interessa a quem vai usar o resultado: fazer perguntas a eles. Quantas corridas cada zona teve? Qual a tarifa média? Esta corrida pagou mais ou menos que as outras da mesma zona?</p>
+
+    <p>Todas essas perguntas passam pelo <code>groupby</code>. Ele é simples de escrever e fácil de usar errado: quase todos os erros desta aula devolvem um número plausível, e não uma mensagem de erro. Por isso a aula começa com seis corridas, que dá para conferir de cabeça, e só depois vai para os 3 milhões.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>explicar o <code>groupby</code> como três passos: dividir, aplicar e combinar;</li>
+      <li>escrever agregações com nome, sem colunas de dois andares;</li>
+      <li>escolher entre <code>size</code> e <code>count</code>, e saber quais linhas somem em cada um;</li>
+      <li>usar <code>agg</code> para resumir e <code>transform</code> para comparar cada linha com o próprio grupo;</li>
+      <li>reconhecer os bugs de agregação que não levantam exceção.</li>
+    </ul>
+
+    <h2>O mapa da aula</h2>
+    <ol>
+      <li>Relembrando e palavras novas (atividades 02 e 03);</li>
+      <li>O que o <code>groupby</code> faz e como dar nome ao resultado (04 e 05);</li>
+      <li>Contar sem perder linhas (06 e 07);</li>
+      <li>O arquivo real e a diferença entre <code>agg</code> e <code>transform</code> (08 a 10);</li>
+      <li>Armadilhas e limites (11 e 12);</li>
+      <li>Exercícios e fechamento (13 e 14).</li>
+    </ol>
+
+    <p><strong>Tempo estimado:</strong> cerca de 1 h 15 min de leitura e 25 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale03.py</code>.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="lab" data-title="Relembrando a D02" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-lab">Relembrando</span><span class="dot"></span><span>Aula D03 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Relembrando a D02</h1>
+  <div class="act-meta">04 min &middot; responda antes de olhar</div>
+  <div class="prose">
+    <p class="lead">Três perguntas sobre a aula anterior, de memória. A terceira prepara o terreno para hoje: nulos vão aparecer de novo, agora sumindo de contagens.</p>
+
+    <div class="predict" data-predict="d03-r0">
+      <div class="predict-title">Relembrando</div>
+      <p>1. O que acontece com o valor 265 num <code>astype("int8")</code>? E num <code>astype("Int8")</code>?</p>
+      <p>2. Por que o <code>category</code> deixa a coluna do horário de embarque maior, e não menor?</p>
+      <p>3. A coluna <code>passenger_count</code> chega como <code>float64</code>. O que isso indica sobre ela?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. No <code>int8</code> do NumPy, ele dá a volta e vira 9, sem aviso. No <code>"Int8"</code> anulável, a conversão é recusada com um <code>TypeError</code>.</p>
+        <p>2. Porque a coluna tem 1,58 milhão de valores diferentes em 2,96 milhões de linhas. A legenda guarda quase todos os valores de novo, e ainda sobra um código por linha.</p>
+        <p>3. Que ela tem nulos. Uma coluna de inteiros do NumPy não tem como marcar ausência, então o pandas a entrega como <code>float64</code>, com <code>NaN</code> nos ausentes. São 140.162 corridas sem o número de passageiros.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D03 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Os termos desta aula. Cada um volta a ser explicado com calma, com exemplo, na hora em que aparece.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Chave do grupo</strong></td><td>A coluna cujos valores definem os grupos. Linhas com o mesmo valor caem no mesmo grupo.</td><td><code>PULocationID</code>: cada zona de embarque é um grupo.</td></tr>
+          <tr><td><strong>Função de agregação</strong></td><td>Uma função que reduz muitos valores a um só.</td><td><code>sum</code>, <code>mean</code>, <code>max</code>, <code>size</code>, <code>count</code>.</td></tr>
+          <tr><td><strong>Named aggregation</strong></td><td>A sintaxe que dá nome a cada coluna do resultado já na agregação.</td><td><code>avg_fare=("fare", "mean")</code>.</td></tr>
+          <tr><td><strong><code>size</code></strong></td><td>Quantas linhas o grupo tem, com ou sem nulos.</td><td>A zona 161 tem 3 corridas.</td></tr>
+          <tr><td><strong><code>count</code></strong></td><td>Quantos valores <em>preenchidos</em> uma coluna tem no grupo.</td><td>Na zona 161, só 2 das 3 corridas têm o número de passageiros.</td></tr>
+          <tr><td><strong><code>agg</code></strong></td><td>Devolve um resultado por grupo.</td><td>Uma linha por zona.</td></tr>
+          <tr><td><strong><code>transform</code></strong></td><td>Devolve um resultado por linha: o valor do grupo, repetido em cada linha dele.</td><td>A média da zona ao lado de cada corrida.</td></tr>
+          <tr><td><strong>Índice</strong></td><td>Os rótulos das linhas de um DataFrame. É por eles que o pandas encaixa uma coluna nova.</td><td>0, 1, 2... nas corridas de exemplo.</td></tr>
+          <tr><td><strong>Estorno</strong></td><td>Uma cobrança negativa que cancela outra.</td><td>&minus;4,40 e 4,40 na zona 245.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="video" data-title="Dividir, aplicar, combinar" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 04</span></div>
+  <h1 class="act-title">Dividir, aplicar, combinar</h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">Todo <code>groupby</code>, do mais simples ao mais complicado, faz as mesmas três coisas, sempre na mesma ordem. Quando você enxerga os três passos, qualquer <code>groupby</code> passa a ser lido do mesmo jeito.</p>
+
+    <h2>Seis corridas</h2>
+    <p>Esta tabela pequena acompanha a aula inteira. Ela tem as mesmas colunas importantes do arquivo real, com nomes curtos: a zona de embarque, a forma de pagamento, os passageiros, a tarifa e a gorjeta. Repare que a corrida 3 não tem o número de passageiros.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+trips = pd.DataFrame({
+    "trip_id":      [1, 2, 3, 4, 5, 6],
+    "pickup_zone":  [132, 161, 161, 237, 132, 161],
+    "payment_type": [1, 2, 1, 1, 1, 1],
+    "passengers":   [1, 2, None, 1, 3, 1],
+    "fare":         [70.00, 15.60, 12.10, 9.30, 70.00, 18.20],
+    "tip":          [15.00, 0.00, 3.00, 2.50, 10.00, 4.00],
+})
+print(trips)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>   trip_id  pickup_zone  payment_type  passengers  fare   tip
+0        1          132             1         1.0  70.0  15.0
+1        2          161             2         2.0  15.6   0.0
+2        3          161             1         NaN  12.1   3.0
+3        4          237             1         1.0   9.3   2.5
+4        5          132             1         3.0  70.0  10.0
+5        6          161             1         1.0  18.2   4.0</div>
+</div>
+
+    <p>A pergunta: <strong>qual a tarifa média de cada zona de embarque?</strong></p>
+
+    <h2>Os três passos, à mão</h2>
+    <h3>1 · Dividir</h3>
+    <p>Separe as linhas pelo valor da chave, <code>pickup_zone</code>. Três valores diferentes, três grupos:</p>
+    <ul>
+      <li>zona 132: corridas 1 e 5;</li>
+      <li>zona 161: corridas 2, 3 e 6;</li>
+      <li>zona 237: corrida 4.</li>
+    </ul>
+    <p>A ordem das linhas não importa. As corridas da zona 161 estão espalhadas pela tabela, e mesmo assim caem no mesmo grupo.</p>
+
+    <h3>2 · Aplicar</h3>
+    <p>Em cada grupo, calcule a função, aqui a média da tarifa:</p>
+    <ul>
+      <li>132: (70,00 + 70,00) &divide; 2 = 70,0;</li>
+      <li>161: (15,60 + 12,10 + 18,20) &divide; 3 = 45,90 &divide; 3 = 15,3;</li>
+      <li>237: 9,30 &divide; 1 = 9,3.</li>
+    </ul>
+
+    <h3>3 · Combinar</h3>
+    <p>Junte os três resultados numa tabela nova, com uma linha por grupo. A chave vira o índice da tabela, o rótulo de cada linha.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 250" role="img" aria-label="As seis corridas são divididas em três grupos por zona, a média é calculada em cada grupo e os resultados viram uma tabela de três linhas">
+        <defs><marker id="ah-d03-sac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="22">as corridas</text>
+        <text class="fig-t sm mut" x="210" y="22">1. dividir</text>
+        <text class="fig-t sm mut" x="440" y="22">2. aplicar</text>
+        <text class="fig-t sm mut" x="580" y="22">3. combinar</text>
+        <rect class="fig-box-hl" x="20" y="34" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="52">132 · 70.00</text>
+        <rect class="fig-box-ok" x="20" y="66" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="84">161 · 15.60</text>
+        <rect class="fig-box-ok" x="20" y="98" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="116">161 · 12.10</text>
+        <rect class="fig-box-warn" x="20" y="130" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="148">237 · 9.30</text>
+        <rect class="fig-box-hl" x="20" y="162" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="180">132 · 70.00</text>
+        <rect class="fig-box-ok" x="20" y="194" width="150" height="26" rx="4"/><text class="fig-t sm" x="32" y="212">161 · 18.20</text>
+        <line class="fig-line" x1="178" y1="127" x2="200" y2="127" marker-end="url(#ah-d03-sac)"/>
+        <rect class="fig-box-hl" x="210" y="40" width="200" height="40" rx="4"/><text class="fig-t sm" x="222" y="65">132: 70.00, 70.00</text>
+        <rect class="fig-box-ok" x="210" y="106" width="200" height="40" rx="4"/><text class="fig-t sm" x="222" y="131">161: 15.60, 12.10, 18.20</text>
+        <rect class="fig-box-warn" x="210" y="172" width="200" height="40" rx="4"/><text class="fig-t sm" x="222" y="197">237: 9.30</text>
+        <line class="fig-line" x1="416" y1="60" x2="436" y2="60" marker-end="url(#ah-d03-sac)"/>
+        <line class="fig-line" x1="416" y1="126" x2="436" y2="126" marker-end="url(#ah-d03-sac)"/>
+        <line class="fig-line" x1="416" y1="192" x2="436" y2="192" marker-end="url(#ah-d03-sac)"/>
+        <text class="fig-t sm" x="444" y="65">mean = 70.0</text>
+        <text class="fig-t sm" x="444" y="131">mean = 15.3</text>
+        <text class="fig-t sm" x="444" y="197">mean = 9.3</text>
+        <rect class="fig-box" x="580" y="70" width="120" height="26" rx="4"/><text class="fig-t sm dim" x="590" y="88">zone</text><text class="fig-t sm dim" x="690" y="88" text-anchor="end">fare</text>
+        <rect class="fig-box-hl" x="580" y="100" width="120" height="26" rx="4"/><text class="fig-t sm" x="590" y="118">132</text><text class="fig-t sm" x="690" y="118" text-anchor="end">70.0</text>
+        <rect class="fig-box-ok" x="580" y="130" width="120" height="26" rx="4"/><text class="fig-t sm" x="590" y="148">161</text><text class="fig-t sm" x="690" y="148" text-anchor="end">15.3</text>
+        <rect class="fig-box-warn" x="580" y="160" width="120" height="26" rx="4"/><text class="fig-t sm" x="590" y="178">237</text><text class="fig-t sm" x="690" y="178" text-anchor="end">9.3</text>
+        <text class="fig-t sm dim" x="20" y="242">6 linhas entram, 3 grupos se formam, 3 linhas saem</text>
+      </svg>
+      <figcaption>Cada cor é uma zona. As linhas da zona 161 estão espalhadas na tabela de entrada e mesmo assim terminam no mesmo grupo. Na saída, a zona deixa de ser uma coluna comum e vira o rótulo de cada linha.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Pense numa caixa de comprovantes de uma empresa com três lojas. Para saber o gasto médio de cada loja, você separa os comprovantes em três envelopes, um por loja (dividir), faz a conta dentro de cada envelope (aplicar) e anota os três resultados numa folha (combinar).</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> você move papel de verdade para os envelopes. O pandas não copia as linhas para lugares separados. Ele anota a qual grupo cada linha pertence e percorre a coluna uma vez, somando em cada grupo. É por isso que o <code>groupby</code> é rápido mesmo com milhões de linhas.</p>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Já viu isso antes, e vai ver de novo</div>
+      <p>O <code>itertools.groupby</code>, da fase de Python, agrupa só itens <em>consecutivos</em>: se a zona 161 aparece em três lugares da lista, ele forma três grupos. O pandas agrupa a coluna inteira, em qualquer ordem. No Spark, o passo "dividir" tem um custo que aqui não aparece: as linhas de uma mesma chave podem estar em máquinas diferentes e precisam viajar pela rede até se encontrarem. Esse transporte se chama <em>shuffle</em>, e você vai encontrá-lo na fase 2 como a operação mais cara do Spark.</p>
+    </div>
+
+    <h2>Agora em código</h2>
+    <p>O código abaixo faz a conta que você acabou de fazer, e mais duas: o número de corridas e a gorjeta total de cada zona. A sintaxe com nomes é o assunto da próxima atividade; por enquanto, leia só a ideia.</p>
+
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">summary = trips.groupby("pickup_zone").agg(
+    trips=("trip_id", "size"),
+    avg_fare=("fare", "mean"),
+    total_tip=("tip", "sum"),
+)
+print(summary)</code></pre>
+</div>
+
+    <div class="predict" data-predict="d03-p1">
+      <div class="predict-title">Prever antes de rodar</div>
+      <p>Escreva a tabela que esse código imprime: três linhas, uma por zona, com <code>trips</code>, <code>avg_fare</code> e <code>total_tip</code>. Você já tem a média. As outras duas colunas saem da tabela de seis corridas.</p>
+      <textarea placeholder="a tabela que você espera"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal>Revelar a saída</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <div style="margin-top:18px">
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b></span><button class="copy">Copiar</button></div>
+  <pre><code>             trips  avg_fare  total_tip
+pickup_zone                            
+132              2      70.0       25.0
+161              3      15.3        7.0
+237              1       9.3        2.5</code></pre>
+</div>
+        </div>
+        <p style="margin-top:16px">A zona 132 tem 2 corridas e 15,00 + 10,00 = 25,00 de gorjeta. A 161 tem 3 corridas e 0,00 + 3,00 + 4,00 = 7,00. A 237 tem 1 corrida e 2,50. Se você acertou as três colunas, já entende o <code>groupby</code>; o resto da aula é sobre os detalhes que mudam o número.</p>
+      </div>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>groupby</code> divide as linhas pelo valor da chave, aplica uma função em cada grupo e combina os resultados numa tabela com uma linha por grupo.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="Dar nome ao que sai: named aggregation" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 05</span></div>
+  <h1 class="act-title">Dar nome ao que sai: named aggregation</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">Existem vários jeitos de pedir várias agregações de uma vez. Um deles é o mais comum em código antigo, e produz colunas difíceis de usar. Esta atividade mostra o problema e a sintaxe que o resolve.</p>
+
+    <h2>O jeito antigo: um dicionário de listas</h2>
+    <p>Você diz, para cada coluna de origem, a lista de funções que quer:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">messy = trips.groupby("pickup_zone").agg({"fare": ["mean", "max"], "tip": ["sum"]})
+print(messy)
+print()
+print(messy.columns.tolist())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>             fare         tip
+             mean   max   sum
+pickup_zone                  
+132          70.0  70.0  25.0
+161          15.3  18.2   7.0
+237           9.3   9.3   2.5
+
+[('fare', 'mean'), ('fare', 'max'), ('tip', 'sum')]</div>
+</div>
+
+    <p>O resultado funciona, mas repare no cabeçalho: ele tem dois andares. Em cima, a coluna de origem (<code>fare</code>, <code>tip</code>). Embaixo, a função (<code>mean</code>, <code>max</code>, <code>sum</code>). A última linha da saída mostra o nome verdadeiro de cada coluna: uma tupla, como <code>('fare', 'mean')</code>.</p>
+    <p>Isso tem um custo em tudo que vem depois. Para ler a média, você escreve <code>messy[("fare", "mean")]</code>. Para salvar em Parquet ou mandar para um banco, precisa achatar os nomes antes. E quem lê o código não sabe o que a coluna significa no relatório: <code>('tip', 'sum')</code> é gorjeta total de quê?</p>
+
+    <h2>O jeito com nome</h2>
+    <p>Na <strong>named aggregation</strong>, cada coluna do resultado é um argumento do <code>agg</code>, escrito assim:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— a forma de cada linha</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">output_name=("source_column", "function")</code></pre>
+</div>
+    <p>Leia da esquerda para a direita: "a coluna <code>output_name</code> do resultado é a função aplicada na coluna de origem". No código da atividade 04:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>linha do código</th><th>em português</th></tr></thead>
+        <tbody>
+          <tr><td><code>trips=("trip_id", "size")</code></td><td>a coluna <code>trips</code> é o número de linhas do grupo</td></tr>
+          <tr><td><code>avg_fare=("fare", "mean")</code></td><td>a coluna <code>avg_fare</code> é a média da tarifa</td></tr>
+          <tr><td><code>total_tip=("tip", "sum")</code></td><td>a coluna <code>total_tip</code> é a soma das gorjetas</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>O cabeçalho do resultado tem um andar só, e os nomes já dizem o que cada coluna significa. Daqui para a frente, todas as agregações da trilha usam essa forma.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Na named aggregation, cada coluna do resultado nasce com nome: <code>nome=("coluna", "função")</code>, sem cabeçalho de dois andares.</p>
+    </div>
+
+    <div class="predict" data-predict="d03-c1">
+      <div class="predict-title">Pare e confira</div>
+      <p>Escreva a linha que você acrescentaria ao <code>agg</code> da atividade 04 para criar a coluna <code>max_tip</code>, com a maior gorjeta de cada zona. Qual seria o valor dela na zona 161?</p>
+      <textarea placeholder="a linha e o valor"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px"><code>max_tip=("tip", "max")</code>. Na zona 161, as gorjetas são 0,00, 3,00 e 4,00, então o máximo é 4,0.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="video" data-title="Contar linhas ou contar valores: size e count" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 06</span></div>
+  <h1 class="act-title">Contar linhas ou contar valores: <code>size</code> e <code>count</code></h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">"Quantas corridas cada zona teve?" parece a pergunta mais simples desta aula. Existem duas funções que parecem respondê-la, e só uma responde de verdade.</p>
+
+    <h2>As duas, lado a lado</h2>
+    <p>Duas named aggregations sobre a mesma coluna, <code>passengers</code>, que tem um ausente na corrida 3:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">check = trips.groupby("pickup_zone").agg(
+    rows=("passengers", "size"),
+    with_value=("passengers", "count"),
+)
+print(check)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>             rows  with_value
+pickup_zone                  
+132             2           2
+161             3           2
+237             1           1</div>
+</div>
+
+    <p>Olhe a zona 161, a única em que as duas colunas discordam:</p>
+    <ul>
+      <li><strong><code>size</code> deu 3:</strong> o grupo tem três linhas, as corridas 2, 3 e 6. O <code>size</code> conta linhas e não olha o conteúdo de coluna nenhuma;</li>
+      <li><strong><code>count</code> deu 2:</strong> das três linhas, só duas têm <code>passengers</code> preenchido. O <code>count</code> conta valores, e pula os nulos.</li>
+    </ul>
+    <p>Um detalhe que confunde: na linha do <code>size</code>, a coluna escrita na tupla não muda nada. <code>("passengers", "size")</code> e <code>("fare", "size")</code> dão o mesmo número, porque o tamanho do grupo é o mesmo. Já no <code>count</code>, a coluna escolhida decide a resposta.</p>
+
+    <h2>No arquivo real</h2>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">trips = pd.read_parquet(PATH, columns=["PULocationID", "passenger_count"])
+
+per_zone = trips.groupby("PULocationID").agg(
+    rows=("passenger_count", "size"),
+    with_value=("passenger_count", "count"),
+)
+print("rows read          :", len(trips))
+print("sum of size  (rows):", per_zone["rows"].sum())
+print("sum of count (with value):", per_zone["with_value"].sum())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows read          : 2964624
+sum of size  (rows): 2964624
+sum of count (with value): 2824462</div>
+</div>
+
+    <p>Somando todas as zonas, o <code>size</code> devolve as 2.964.624 linhas lidas. O <code>count</code> de <code>passenger_count</code> devolve 2.824.462: <strong>140.162 corridas sumiram</strong> da contagem, sem erro e sem aviso. Quem eram essas corridas? Você descobre no exercício S3.2.</p>
+
+    <div class="callout bug">
+      <div class="callout-title">Erro comum</div>
+      <p><strong>Parece que</strong> <code>count</code> conta as linhas do grupo, já que o nome é "contar".</p>
+      <p><strong>Na verdade</strong>, ele conta quantos valores preenchidos uma coluna tem no grupo. Numa coluna sem nulos, os dois números coincidem, e o erro fica escondido até o dia em que a coluna ganha nulos.</p>
+      <p><strong>Por quê:</strong> o <code>count</code> responde "quantos têm este campo preenchido?". Para "quantas linhas?", use <code>size</code>.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>size</code> conta as linhas do grupo; <code>count</code> conta os valores preenchidos de uma coluna; para "quantas corridas", use <code>size</code>.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="note" data-title="Quando o nulo está na chave" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D03 &middot; Atividade 07</span></div>
+  <h1 class="act-title">Quando o nulo está na chave</h1>
+  <div class="act-meta">04 min</div>
+  <div class="prose">
+    <p class="lead">Na atividade 06, o nulo estava na coluna contada. Agora ele está na própria chave do grupo. O resultado é parecido, por um caminho diferente: a linha inteira some do <code>groupby</code>.</p>
+
+    <p>Agrupando as seis corridas pelo número de passageiros:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">print(trips.groupby("passengers").size())
+print("rows in groups:", trips.groupby("passengers").size().sum(), "of", len(trips))
+print()
+print(trips.groupby("passengers", dropna=False).size())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>passengers
+1.0    3
+2.0    1
+3.0    1
+dtype: int64
+rows in groups: 5 of 6
+
+passengers
+1.0    3
+2.0    1
+3.0    1
+NaN    1
+dtype: int64</div>
+</div>
+
+    <p>Na primeira tabela, os grupos somam 5 linhas, e a tabela tem 6. A corrida 3, sem passageiros, não entrou em grupo nenhum. Por padrão, o <code>groupby</code> descarta as linhas cuja chave é nula. Com <code>dropna=False</code>, na segunda tabela, ela volta como um grupo próprio, o <code>NaN</code>.</p>
+
+    <p>No arquivo real:</p>
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">passengers = pd.read_parquet(PATH, columns=["passenger_count"])
+
+default = passengers.groupby("passenger_count").size()
+keep_nulls = passengers.groupby("passenger_count", dropna=False).size()
+print("rows read        :", len(passengers))
+print("sum, default     :", default.sum())
+print("sum, dropna=False:", keep_nulls.sum())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows read        : 2964624
+sum, default     : 2824462
+sum, dropna=False: 2964624</div>
+</div>
+
+    <p>O mesmo número da atividade 06, 140.162 linhas a menos. Os mecanismos são diferentes, mas as linhas são as mesmas: as corridas sem <code>passenger_count</code>.</p>
+
+    <h2>A defesa que pega os dois casos</h2>
+    <p>Depois de qualquer agregação que conte linhas, confira que a soma dos grupos bate com o número de linhas lidas:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— uma linha de conferência</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">assert summary["trips"].sum() == len(trips), "rows were lost in the groupby"</code></pre>
+</div>
+    <p>Ela pega o <code>count</code> no lugar do <code>size</code> e a chave com nulos, e ainda documenta a intenção: quem lê o código sabe que nenhuma linha podia sumir. Os exercícios desta aula pedem essa linha.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Linhas com chave nula ficam fora do <code>groupby</code> por padrão; use <code>dropna=False</code> quando elas importam, e confira a soma dos grupos contra o total de linhas.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="video" data-title="No arquivo real: gorjeta por forma de pagamento" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 08</span></div>
+  <h1 class="act-title">No arquivo real: gorjeta por forma de pagamento</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Com os 3 milhões de corridas, o código é o mesmo das seis. O que muda é o trabalho de ler o resultado, porque agora o número pode estar certo e significar outra coisa.</p>
+
+    <p>O exemplo agrupa por forma de pagamento. Os exercícios vão agrupar por zona.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">tips = pd.read_parquet(PATH, columns=["payment_type", "tip_amount"])
+
+summary = tips.groupby("payment_type").agg(
+    trips=("tip_amount", "size"),
+    avg_tip=("tip_amount", "mean"),
+    max_tip=("tip_amount", "max"),
+)
+print(summary.round(2))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>                trips  avg_tip  max_tip
+payment_type                           
+0              140162     1.55    40.00
+1             2319046     4.17   428.00
+2              439191     0.00   141.49
+3               19597     0.01    24.41
+4               46628     0.04    50.80</div>
+</div>
+
+    <h2>Lendo a tabela</h2>
+    <p>Primeiro, o que cada código significa, segundo o dicionário de dados da TLC: 0 é Flex Fare, 1 é cartão de crédito, 2 é dinheiro, 3 é sem cobrança e 4 é disputa.</p>
+    <p>Agora as linhas:</p>
+    <ul>
+      <li><strong>Cartão (1):</strong> 2,3 milhões de corridas, 78% do mês, com gorjeta média de 4,17;</li>
+      <li><strong>Dinheiro (2):</strong> 439.191 corridas, com gorjeta média de 0,00. Será que quem paga em dinheiro não dá gorjeta?</li>
+      <li><strong>Sem cobrança (3) e disputa (4):</strong> gorjetas perto de zero, o que faz sentido;</li>
+      <li><strong>Flex Fare (0):</strong> 140.162 corridas. Guarde esse número.</li>
+    </ul>
+
+    <div class="callout bug">
+      <div class="callout-title">Leia o número antes de confiar</div>
+      <p>A gorjeta em dinheiro é zero porque ela não é registrada. O dicionário de dados da TLC diz que a coluna <code>tip_amount</code> é preenchida automaticamente para gorjetas no cartão, e que gorjetas em dinheiro não entram.</p>
+      <p>O número está certo e a interpretação ingênua está errada. Uma "gorjeta média de todas as corridas" misturaria gorjeta zero de verdade com gorjeta que ninguém anotou.</p>
+      <p>E o máximo de 141,49 em dinheiro? Ele mostra que o campo nem é tão limpo quanto o dicionário promete: 128 das 439.191 corridas em dinheiro têm alguma gorjeta registrada. Medir sempre conta uma história um pouco diferente da documentação.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Um número agregado só vale o que vale a coluna de origem: confira no dicionário de dados o que entra e o que fica de fora antes de tirar conclusões.</p>
+    </div>
+
+    <div class="predict" data-predict="d03-c2">
+      <div class="predict-title">Pare e confira</div>
+      <p>Alguém pede "a gorjeta média dos passageiros de Nova York". Com este arquivo, que número você daria, e com qual ressalva?</p>
+      <textarea placeholder="sua resposta"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Resposta revelada">Ver a resposta</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">A gorjeta média de quem paga com cartão, 4,17, dizendo explicitamente que é de quem paga com cartão. A gorjeta em dinheiro não está nos dados, então não dá para calcular a média de todos os passageiros. Responder com a média geral do mês daria um número menor, que mistura gorjeta zero com gorjeta não registrada.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="video" data-title="agg ou transform" data-min="9" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 09</span></div>
+  <h1 class="act-title"><code>agg</code> ou <code>transform</code></h1>
+  <div class="act-meta">09 min</div>
+  <div class="prose">
+    <p class="lead">Até aqui, toda pergunta foi sobre os grupos: "qual a média de cada zona?". Existe outro tipo de pergunta, sobre cada linha: "esta corrida pagou mais ou menos que a média da sua zona?". Para ela, o resultado com uma linha por zona não serve. Você precisa da média da zona ao lado de cada corrida.</p>
+
+    <h2>O mesmo cálculo, duas formas de resultado</h2>
+    <p>A média da tarifa por zona, primeiro com <code>agg</code>, depois com <code>transform</code>:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">by_agg = trips.groupby("pickup_zone")["fare"].agg("mean")
+by_transform = trips.groupby("pickup_zone")["fare"].transform("mean")
+
+print("agg:")
+print(by_agg)
+print()
+print("transform:")
+print(by_transform)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>agg:
+pickup_zone
+132    70.0
+161    15.3
+237     9.3
+Name: fare, dtype: float64
+
+transform:
+0    70.0
+1    15.3
+2    15.3
+3     9.3
+4    70.0
+5    15.3
+Name: fare, dtype: float64</div>
+</div>
+
+    <p>Os números são os mesmos, 70,0, 15,3 e 9,3. A forma é que muda:</p>
+    <ul>
+      <li><strong><code>agg</code> devolveu 3 valores</strong>, um por zona, com a zona no índice. É a tabela de resumo que você já conhece;</li>
+      <li><strong><code>transform</code> devolveu 6 valores</strong>, um por corrida, com o mesmo índice da tabela original: 0 a 5. Cada corrida recebeu a média da sua zona. As corridas 2, 3 e 6 (índices 1, 2 e 5), que são da zona 161, receberam 15,3.</li>
+    </ul>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 260" role="img" aria-label="transform devolve seis valores alinhados às seis corridas; agg devolve três valores, um por zona">
+        <defs><marker id="ah-d03-tr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="22">índice · zona · tarifa</text>
+        <text class="fig-t sm mut" x="230" y="22">transform("mean")</text>
+        <text class="fig-t sm mut" x="480" y="22">agg("mean")</text>
+        <rect class="fig-box-hl" x="20" y="34" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="52">0 · 132 · 70.00</text>
+        <rect class="fig-box-ok" x="20" y="66" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="84">1 · 161 · 15.60</text>
+        <rect class="fig-box-ok" x="20" y="98" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="116">2 · 161 · 12.10</text>
+        <rect class="fig-box-warn" x="20" y="130" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="148">3 · 237 · 9.30</text>
+        <rect class="fig-box-hl" x="20" y="162" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="180">4 · 132 · 70.00</text>
+        <rect class="fig-box-ok" x="20" y="194" width="160" height="26" rx="4"/><text class="fig-t sm" x="32" y="212">5 · 161 · 18.20</text>
+        <line class="fig-line" x1="186" y1="47" x2="222" y2="47" marker-end="url(#ah-d03-tr)"/>
+        <line class="fig-line" x1="186" y1="79" x2="222" y2="79" marker-end="url(#ah-d03-tr)"/>
+        <line class="fig-line" x1="186" y1="111" x2="222" y2="111" marker-end="url(#ah-d03-tr)"/>
+        <line class="fig-line" x1="186" y1="143" x2="222" y2="143" marker-end="url(#ah-d03-tr)"/>
+        <line class="fig-line" x1="186" y1="175" x2="222" y2="175" marker-end="url(#ah-d03-tr)"/>
+        <line class="fig-line" x1="186" y1="207" x2="222" y2="207" marker-end="url(#ah-d03-tr)"/>
+        <rect class="fig-box-hl" x="230" y="34" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="52">0 · 70.0</text>
+        <rect class="fig-box-ok" x="230" y="66" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="84">1 · 15.3</text>
+        <rect class="fig-box-ok" x="230" y="98" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="116">2 · 15.3</text>
+        <rect class="fig-box-warn" x="230" y="130" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="148">3 · 9.3</text>
+        <rect class="fig-box-hl" x="230" y="162" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="180">4 · 70.0</text>
+        <rect class="fig-box-ok" x="230" y="194" width="110" height="26" rx="4"/><text class="fig-t sm" x="242" y="212">5 · 15.3</text>
+        <rect class="fig-box-hl" x="480" y="66" width="130" height="26" rx="4"/><text class="fig-t sm" x="492" y="84">132 · 70.0</text>
+        <rect class="fig-box-ok" x="480" y="98" width="130" height="26" rx="4"/><text class="fig-t sm" x="492" y="116">161 · 15.3</text>
+        <rect class="fig-box-warn" x="480" y="130" width="130" height="26" rx="4"/><text class="fig-t sm" x="492" y="148">237 · 9.3</text>
+        <text class="fig-t sm dim" x="20" y="242">transform: 6 entram, 6 saem, mesmo índice · agg: 6 entram, 3 saem, zona no índice</text>
+      </svg>
+      <figcaption>O <code>transform</code> calcula a média de cada grupo, como o <code>agg</code>, e depois escreve o resultado de volta em cada linha do grupo, com o índice original. Por isso a saída dele encaixa ao lado da tabela de entrada.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Uma escola tem três turmas. O <code>agg</code> é o quadro de avisos com a média de cada turma: três linhas, uma por turma. O <code>transform</code> é a lista de chamada com uma coluna nova, em que ao lado do nome de cada aluno aparece a média da turma dele. Os números são os mesmos; o que muda é onde eles ficam escritos.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> na escola, você acharia a turma de cada aluno pelo nome. O pandas não procura nada por nome: ele encaixa a coluna nova pelo índice, posição por posição de rótulo. Se a lista em que você escreve tiver outros rótulos, o encaixe falha em silêncio. A atividade 11 mostra esse caso.</p>
+    </div>
+
+    <h2>Para que serve: comparar cada linha com o seu grupo</h2>
+    <p>Como o resultado do <code>transform</code> tem o mesmo índice da tabela, você o atribui direto como coluna nova, e faz contas linha a linha:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">trips["zone_avg_fare"] = trips.groupby("pickup_zone")["fare"].transform("mean")
+trips["fare_minus_zone_avg"] = trips["fare"] - trips["zone_avg_fare"]
+
+print(trips[["trip_id", "pickup_zone", "fare", "zone_avg_fare", "fare_minus_zone_avg"]].round(2))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>   trip_id  pickup_zone  fare  zone_avg_fare  fare_minus_zone_avg
+0        1          132  70.0           70.0                  0.0
+1        2          161  15.6           15.3                  0.3
+2        3          161  12.1           15.3                 -3.2
+3        4          237   9.3            9.3                  0.0
+4        5          132  70.0           70.0                  0.0
+5        6          161  18.2           15.3                  2.9</div>
+</div>
+
+    <p>Agora cada corrida carrega a referência da própria zona:</p>
+    <ul>
+      <li>a corrida 3 pagou 12,10 numa zona de média 15,30: 3,20 abaixo;</li>
+      <li>a corrida 6 pagou 18,20 na mesma zona: 2,90 acima;</li>
+      <li>as corridas das zonas 132 e 237 ficaram exatamente na média, porque nessas zonas todas as corridas têm a mesma tarifa.</li>
+    </ul>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th><code>agg</code></th><th><code>transform</code></th></tr></thead>
+        <tbody>
+          <tr><td>Devolve</td><td>uma linha por grupo</td><td>uma linha por linha de entrada</td></tr>
+          <tr><td>Índice</td><td>as chaves do grupo</td><td>o mesmo índice do DataFrame original</td></tr>
+          <tr><td>Serve para</td><td>relatório, tabela de resumo</td><td>comparar cada linha com o próprio grupo: "diferença para a média do grupo", "% do total do grupo"</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>agg</code> devolve uma linha por grupo, para resumir; <code>transform</code> devolve o valor do grupo em cada linha, com o índice original, para comparar cada linha com o seu grupo.</p>
+    </div>
+
+    <div class="predict" data-predict="d03-c3">
+      <div class="predict-title">Pare e confira</div>
+      <p>1. Você precisa de uma tabela com a gorjeta total de cada zona, para um relatório. <code>agg</code> ou <code>transform</code>?</p>
+      <p>2. Você precisa marcar as corridas cuja gorjeta passou da média da sua zona. <code>agg</code> ou <code>transform</code>?</p>
+      <p>3. Nas seis corridas, quantos valores tem o resultado de <code>trips.groupby("payment_type")["tip"].transform("sum")</code>?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. <code>agg</code>: o relatório quer uma linha por zona.</p>
+        <p>2. <code>transform</code>: cada corrida precisa da média da sua zona ao lado, para a comparação.</p>
+        <p>3. Seis, um por corrida, porque o <code>transform</code> sempre devolve uma linha por linha de entrada. Os grupos não importam para o tamanho do resultado.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="lab" data-title="transform no arquivo real" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-lab">Mão na massa</span><span class="dot"></span><span>Aula D03 &middot; Atividade 10</span></div>
+  <h1 class="act-title"><code>transform</code> no arquivo real</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">A gorjeta de cada corrida comparada com a média da sua forma de pagamento. O código é o das seis corridas, com o arquivo inteiro.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">tips = pd.read_parquet(PATH, columns=["payment_type", "tip_amount"])
+
+per_type = tips.groupby("payment_type")["tip_amount"].agg("mean")
+tips["type_avg_tip"] = tips.groupby("payment_type")["tip_amount"].transform("mean")
+tips["tip_minus_type_avg"] = tips["tip_amount"] - tips["type_avg_tip"]
+
+print("agg      :", per_type.shape)
+print("transform:", tips["type_avg_tip"].shape)
+print(tips.head(4).round(2))</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>agg      : (5,)
+transform: (2964624,)
+   payment_type  tip_amount  type_avg_tip  tip_minus_type_avg
+0             2        0.00          0.00               -0.00
+1             1        3.75          4.17               -0.42
+2             1        3.00          4.17               -1.17
+3             1        2.00          4.17               -2.17</div>
+</div>
+
+    <p>As duas primeiras linhas da saída repetem, em escala, a diferença da atividade 09: o <code>agg</code> devolveu 5 valores, um por forma de pagamento, e o <code>transform</code> devolveu 2.964.624, um por corrida.</p>
+    <p>Na tabela, a primeira corrida foi paga em dinheiro, e a diferença aparece como <code>-0.00</code>. Não é erro. A média da gorjeta em dinheiro não é exatamente zero: é 0,0023, por causa daquelas 128 corridas com gorjeta registrada. Zero menos 0,0023 dá um número negativo pequeno, que arredondado vira <code>-0.00</code>.</p>
+
+    <h2>O custo de uma coluna do <code>transform</code></h2>
+    <p>Use a conta da D01. O <code>transform</code> devolve um <code>float64</code> por linha do arquivo, então cada coluna nova custa 2.964.624 &times; 8 bytes, uns 23,7 MB, não importa se são 5 grupos ou 260. O resumo do <code>agg</code>, com 5 linhas, cabe em menos de 1 KB.</p>
+    <p>Quando você só precisa do resumo, o <code>agg</code> é a escolha certa também para a memória. O <code>transform</code> se justifica quando a comparação linha a linha é a própria pergunta.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Cada coluna criada com <code>transform</code> tem o tamanho do arquivo, e não do número de grupos.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="note" data-title="Armadilhas: os bugs que não levantam exceção" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D03 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Os bugs que não levantam exceção</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Um <code>KeyError</code> para o pipeline, e você conserta. Os casos abaixo devolvem um número plausível, e o relatório sai. Dois deles são novos e merecem o exemplo completo; os outros você já viu nesta aula.</p>
+
+    <h2>Razão contra a média do grupo</h2>
+    <p>Uma forma comum de comparar cada corrida com a sua zona é a razão: tarifa dividida pela média da zona. Uma razão de 2 significa "o dobro da média". Veja o que acontece no mês inteiro:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">fares = pd.read_parquet(PATH, columns=["PULocationID", "fare_amount"])
+
+zone_avg = fares.groupby("PULocationID")["fare_amount"].transform("mean")
+ratio = fares["fare_amount"] / zone_avg
+print("ratio mean:", ratio.mean(), "| inf rows:", int(np.isinf(ratio).sum()))
+print(fares[fares["PULocationID"] == 245])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>ratio mean: nan | inf rows: 2
+         PULocationID  fare_amount
+1995551           245         -4.4
+1995552           245          4.4
+.venv/lib/python3.12/site-packages/numpy/_core/_methods.py:49: RuntimeWarning: invalid value encountered in reduce
+  return umr_sum(a, axis, dtype, out, keepdims, initial, where)</div>
+</div>
+
+    <p>Leia de baixo para cima:</p>
+    <ol>
+      <li>a zona 245 teve só duas corridas no mês: uma cobrança de 4,40 e o estorno dela, &minus;4,40;</li>
+      <li>a média da zona é (&minus;4,40 + 4,40) &divide; 2 = 0;</li>
+      <li>as duas razões dividem por zero e viram <code>-inf</code> e <code>+inf</code>. Daí as "2 inf rows";</li>
+      <li>na média geral, <code>-inf + inf</code> dá <code>NaN</code>, e o <code>NaN</code> contamina a soma inteira.</li>
+    </ol>
+    <p>Duas linhas em 3 milhões apagaram a média do mês. O único aviso foi o <code>RuntimeWarning</code> das últimas linhas da saída, que vai para o stderr. Num job agendado, ninguém lê o stderr.</p>
+    <p>A defesa: prefira a diferença à razão quando o denominador pode zerar, como você fez na atividade 09. Se a razão for indispensável, filtre os denominadores que não são positivos antes, e conte quantas linhas saíram.</p>
+
+    <h2><code>transform</code> de uma tabela filtrada</h2>
+    <p>Você quer a gorjeta média da zona calculada só com corridas no cartão, e filtra antes do <code>transform</code>:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">card = trips[trips["payment_type"] == 1]
+trips["zone_avg_tip"] = card.groupby("pickup_zone")["tip"].transform("mean")
+
+print(trips[["trip_id", "pickup_zone", "payment_type", "tip", "zone_avg_tip"]])</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>   trip_id  pickup_zone  payment_type   tip  zone_avg_tip
+0        1          132             1  15.0          12.5
+1        2          161             2   0.0           NaN
+2        3          161             1   3.0           3.5
+3        4          237             1   2.5           2.5
+4        5          132             1  10.0          12.5
+5        6          161             1   4.0           3.5</div>
+</div>
+
+    <p>A corrida 2, paga em dinheiro, ficou com <code>NaN</code>. O <code>transform</code> rodou sobre a tabela filtrada, que não tem a linha de índice 1. Na atribuição, o pandas encaixou os valores pelo índice, e a linha que faltava recebeu <code>NaN</code>, sem erro. É o limite da analogia da escola: o encaixe é por rótulo, e um rótulo ausente vira ausente.</p>
+    <p>Às vezes esse <code>NaN</code> é o que você quer: a corrida em dinheiro não tem gorjeta registrada mesmo. O problema é quando ele não era a intenção e aparece só no relatório. Se o filtro é parte da conta, deixe isso explícito no nome da coluna (<code>zone_avg_card_tip</code>) e conte os <code>NaN</code> depois da atribuição.</p>
+
+    <h2>O checklist completo</h2>
+    <div class="traps">
+      <div class="trap">
+        <h3><code>count</code> no lugar de <code>size</code></h3>
+        <p>O <code>count</code> pula nulos. Contando corridas por <code>passenger_count</code>, somem 140.162 corridas (atividade 06). Para "quantas linhas", use <code>size</code>.</p>
+      </div>
+      <div class="trap">
+        <h3>Nulo na chave do grupo</h3>
+        <p>Por padrão, linhas com chave nula ficam fora de todos os grupos (atividade 07). Confira a soma dos grupos contra <code>len()</code>, ou use <code>dropna=False</code>.</p>
+      </div>
+      <div class="trap">
+        <h3>Razão contra a média do grupo</h3>
+        <p>Um estorno zera a média, a divisão vai a infinito e a média geral vira <code>NaN</code>. Prefira a diferença, ou filtre e conte antes de dividir.</p>
+      </div>
+      <div class="trap">
+        <h3><code>transform</code> filtrado, atribuído à tabela inteira</h3>
+        <p>As linhas que o filtro tirou recebem <code>NaN</code> em silêncio. Conte os nulos depois de atribuir.</p>
+      </div>
+      <div class="trap">
+        <h3>Média de uma coluna que não registra tudo</h3>
+        <p>A gorjeta em dinheiro não é anotada (atividade 08). A média de todas as corridas mistura zero de verdade com zero por falta de registro.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 12 ==================== -->
+<article class="act" id="a12" data-kind="video" data-title="Quando isso NÃO ajuda" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D03 &middot; Atividade 12</span></div>
+  <h1 class="act-title">Quando isso NÃO ajuda</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">O <code>groupby</code> do pandas resolve tudo desta aula porque o mês inteiro cabe na memória. Esta atividade mostra o que muda quando não cabe, e por que a resposta não é tão simples quanto "agregar em pedaços".</p>
+
+    <h2>O resultado é pequeno; a entrada, não</h2>
+    <p>O resumo por forma de pagamento tem 5 linhas. Mesmo assim, para calculá-lo, o pandas precisou das 2.964.624 linhas na memória. Um resultado pequeno não reduz o pico da leitura. Se a entrada não cabe, o <code>groupby</code> do pandas não roda.</p>
+
+    <h2>Agregar em pedaços: a média que engana</h2>
+    <p>A ideia natural é processar o arquivo em lotes, calcular a média de cada lote e depois juntar. Com dois lotes de tamanhos diferentes:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">batch_1 = pd.Series([70.00, 70.00])                # two airport trips
+batch_2 = pd.Series([15.60, 12.10, 18.20, 9.30])   # four Manhattan trips
+
+mean_of_means = (batch_1.mean() + batch_2.mean()) / 2
+true_mean = pd.concat([batch_1, batch_2]).mean()
+from_sums = (batch_1.sum() + batch_2.sum()) / (batch_1.size + batch_2.size)
+
+print(f"mean of means: {mean_of_means:.2f}")
+print(f"true mean    : {true_mean:.2f}")
+print(f"sums / counts: {from_sums:.2f}")</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>mean of means: 41.90
+true mean    : 32.53
+sums / counts: 32.53</div>
+</div>
+
+    <p>A média das médias deu 41,90, e a média verdadeira é 32,53. O primeiro lote tem 2 corridas e o segundo tem 4, mas a média das médias deu o mesmo peso aos dois. As duas corridas caras do aeroporto puxaram o resultado para cima.</p>
+    <p>A terceira linha mostra o conserto: cada lote devolve a <strong>soma</strong> e a <strong>contagem</strong>, que podem ser somadas entre lotes sem erro. A divisão fica para o fim.</p>
+    <ul>
+      <li><strong>Combinam direto entre lotes:</strong> soma, contagem, mínimo e máximo;</li>
+      <li><strong>Combinam com um truque:</strong> a média (guardando soma e contagem);</li>
+      <li><strong>Não combinam:</strong> a mediana exata, que precisa de todos os valores ao mesmo tempo. Por isso ferramentas como o Athena oferecem uma versão aproximada, a <code>approx_percentile</code>.</li>
+    </ul>
+
+    <div class="callout next">
+      <div class="callout-title">É exatamente o que o Spark faz</div>
+      <p>No Spark, cada máquina agrega primeiro as suas próprias linhas, guardando soma e contagem por chave. Só esses resultados parciais, que são pequenos, viajam pela rede no shuffle, e a divisão acontece no fim. Quando você chegar ao <code>groupBy</code> do Spark, na fase 2, a conta desta atividade é o que está por baixo.</p>
+    </div>
+
+    <h2>E o <code>transform</code>?</h2>
+    <p>Ele não tem resultado pequeno: cada coluna nova tem o tamanho do arquivo (atividade 10). Em dados que não cabem, o caminho é calcular o resumo com <code>agg</code>, em pedaços ou numa ferramenta como o Polars, e depois juntar o resumo de volta às linhas com um <code>merge</code>, que é o assunto da D04.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O <code>groupby</code> do pandas precisa da entrada inteira na memória; em pedaços, combine somas e contagens, nunca médias, e lembre que a mediana exata não combina.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 13 ==================== -->
+<article class="act" id="a13" data-kind="lab" data-title="Hora da prática: S3.1 a S3.3 e entrega" data-min="25" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D03 &middot; Atividade 13</span></div>
+  <h1 class="act-title">Exercícios S3.1 a S3.3 e entrega</h1>
+  <div class="act-meta">25 min &middot; arquivo <code>exercises/data-at-scale/scale03.py</code></div>
+  <div class="prose">
+    <p class="lead">Três degraus, todos do lado do embarque: modificar o exemplo da atividade 08, investigar com um roteiro, e montar sozinho uma conta que usa <code>agg</code> e <code>transform</code> juntos. Leia só as colunas que cada exercício usa, como na D02.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S3.1</span><h2>Resumo por zona de embarque</h2><span class="ex-kind">modificar</span></div>
+      <p>Parta do código da atividade 08. Troque a chave por <code>PULocationID</code> e monte, com named aggregations, as colunas <code>trips</code>, <code>avg_fare</code>, <code>total_tip</code> e <code>avg_distance</code>. Mostre as cinco zonas com mais corridas, e prove com um <code>assert</code> que a soma de <code>trips</code> é igual ao número de linhas lidas.</p>
+      <p>Antes de rodar, preveja num comentário: qual zona tem mais embarques em Nova York?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— top 5, valores arredondados em 2 casas</span></span><button class="copy">Copiar</button></div>
+  <pre><code>               trips  avg_fare   total_tip  avg_distance
+PULocationID                                            
+132           145240     59.40  1287335.09         15.49
+161           143471     15.21   441550.59          2.56
+237           142708     12.18   369520.88          1.70
+236           136465     12.71   360595.81          1.85
+162           106717     14.79   322253.11          2.23</code></pre>
+</div>
+          <p>São 260 zonas com embarque, e a soma de <code>trips</code> dá 2.964.624. O topo é o aeroporto JFK (132), mas por pouco: Midtown Center (161) fica a 1.769 corridas. A tarifa média do JFK é quase quatro vezes a de Midtown Center, e a distância média é seis vezes maior.</p>
+          <p>Onde escorregam: contar corridas com <code>("passenger_count", "count")</code>, que perde 140.162 linhas (atividade 06); ordenar pelo índice em vez de <code>trips</code>; e deixar o <code>assert</code> de fora, que é o que transforma "parece certo" em "está certo".</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S3.2</span><h2>Quem some no <code>count</code>?</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Na atividade 06, 140.162 corridas sumiram quando a contagem usou <code>count</code> em <code>passenger_count</code>. Descubra quais são, olhando por forma de pagamento.</p>
+      <p>O roteiro, como comentários para você preencher:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. read only payment_type and passenger_count
+# 2. group by payment_type with two named aggregations on passenger_count: size and count
+# 3. add a column with the difference between the two
+# 4. print the table and the total of the difference
+# 5. in a comment, say which payment type the missing rows belong to</code></pre>
+</div>
+      <p>Antes de rodar, preveja num comentário: as 140.162 corridas estão espalhadas entre as formas de pagamento, ou concentradas numa só?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— diferença por forma de pagamento</span></span><button class="copy">Copiar</button></div>
+  <pre><code>                 rows  with_value  missing
+payment_type                              
+0              140162           0   140162
+1             2319046     2319046        0
+2              439191      439191        0
+3               19597       19597        0
+4               46628       46628        0
+total missing: 140162</code></pre>
+</div>
+          <p>Concentradas numa só. Todas as 140.162 são de Flex Fare (código 0), e nenhuma corrida de Flex Fare tem o número de passageiros: o <code>count</code> desse grupo é zero. As outras formas de pagamento não perdem nenhuma linha. A soma da diferença fecha com o número da atividade 06.</p>
+          <p>Isso explica também a D02: as 140.162 corridas com <code>passenger_count</code> nulo, que fizeram a coluna chegar como <code>float64</code>, são as mesmas de <code>payment_type</code> igual a 0. Um nulo raramente é aleatório; quase sempre ele conta uma história sobre como o dado foi gerado.</p>
+          <p>Onde escorregam: usar <code>value_counts()</code> em <code>passenger_count</code> para investigar, que esconde os nulos por padrão; e calcular a diferença com <code>count</code> de colunas diferentes nos dois lados, o que mistura duas perguntas.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S3.3</span><h2>A participação do dinheiro em cada zona</h2><span class="ex-kind">fazer sozinho</span></div>
+      <p>Para cada par (zona de embarque, forma de pagamento), conte as corridas. Depois calcule a participação de cada par no total da sua zona: corridas do par divididas pelas corridas da zona. Prove com um <code>assert</code> que, em cada zona, as participações somam 1.</p>
+      <p>Por fim, responda: entre as cinco zonas com mais embarques (as do S3.1), em qual o dinheiro (código 2) tem a maior participação? Compare com a participação do dinheiro no mês inteiro.</p>
+      <p>Por escrito, em comentário: por que o total da zona precisa de <code>transform</code>, e não de <code>agg</code>?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— dinheiro nas cinco zonas com mais embarques</span></span><button class="copy">Copiar</button></div>
+  <pre><code>pairs: 1105
+              trips  zone_trips   share
+PULocationID                           
+132           34319      145240  0.2363
+161           21108      143471  0.1471
+237           20444      142708  0.1433
+236           17914      136465  0.1313
+162           15108      106717  0.1416
+cash share, whole month: 0.1481</code></pre>
+</div>
+          <p>O JFK (132) se destaca: 23,6% das corridas que saem do aeroporto são pagas em dinheiro, contra 13% a 15% nas outras quatro zonas e 14,8% no mês inteiro. A contagem por par tem 1.105 linhas, uma por combinação de zona e forma de pagamento que aparece no mês.</p>
+          <p>A resposta escrita: a divisão é linha a linha, então cada par precisa do total da sua zona ao lado. O <code>agg</code> daria uma linha por zona, e você teria que juntar de volta com um <code>merge</code>. O <code>transform("sum")</code> já devolve o total da zona alinhado a cada par.</p>
+          <p>Onde escorregam: dividir pelo total do mês, e não pelo da zona, o que responde "quanto este par representa do mês"; e esquecer que agrupar por duas chaves devolve um índice de dois níveis. O caminho mais simples é transformar o resultado da contagem num DataFrame com <code>reset_index()</code> antes do <code>transform</code>.</p>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale03.py</code> com as saídas em comentário embaixo de cada exercício, as previsões escritas antes e a resposta escrita do S3.3.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>Toda contagem de linhas usa <code>size</code>?</li>
+        <li>Toda agregação que conta linhas tem o <code>assert</code> contra <code>len()</code>?</li>
+        <li>Nenhuma razão divide por um denominador que pode ser zero?</li>
+        <li>Cada coluna de <code>transform</code> foi atribuída ao mesmo DataFrame em que foi calculada?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 14 ==================== -->
+<article class="act" id="a14" data-kind="recap" data-title="Fechamento" data-min="6" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D03 &middot; Atividade 14</span></div>
+  <h1 class="act-title">Fechamento</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">O código de agregação é curto. O trabalho está em saber o que cada função conta, o que fica de fora e o que o número significa.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>O <code>groupby</code> divide as linhas pela chave, aplica uma função em cada grupo e combina os resultados.</li>
+      <li>Named aggregation dá nome a cada coluna do resultado: <code>nome=("coluna", "função")</code>.</li>
+      <li><code>size</code> conta linhas, <code>count</code> conta valores preenchidos, e linhas com chave nula ficam fora dos grupos por padrão.</li>
+      <li><code>agg</code> devolve uma linha por grupo; <code>transform</code> devolve o valor do grupo em cada linha, encaixado pelo índice.</li>
+      <li>Em pedaços, combine somas e contagens, nunca médias.</li>
+    </ol>
+
+    <h2>Teste-se</h2>
+    <div class="predict" data-predict="d03-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. Um grupo tem 10 linhas, e 3 delas têm <code>email</code> nulo. Quanto dão <code>("email", "size")</code> e <code>("email", "count")</code>?</p>
+      <p>2. Você agrupou por <code>customer_id</code>, e a soma dos grupos deu menos que o total de linhas. Qual a causa mais provável?</p>
+      <p>3. Dois lotes: um com 100 vendas e média 10, outro com 300 vendas e média 20. Qual a média geral?</p>
+      <p>4. Por que atribuir o <code>transform</code> de uma tabela filtrada à tabela inteira é perigoso?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. <code>size</code> dá 10 e <code>count</code> dá 7.</p>
+        <p>2. Linhas com <code>customer_id</code> nulo, que o <code>groupby</code> descarta por padrão.</p>
+        <p>3. (100 &times; 10 + 300 &times; 20) &divide; 400 = 7.000 &divide; 400 = 17,5. A média das médias daria 15, errado.</p>
+        <p>4. Porque o encaixe é pelo índice: as linhas que o filtro tirou recebem <code>NaN</code>, sem erro.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"What's the difference between agg and transform?"</h2><span class="ex-kind">pandas</span></div>
+      <ul>
+        <li><code>agg</code> reduces each group to one row: 260 rows, one per pickup zone.</li>
+        <li><code>transform</code> returns one value per input row, aligned to the original index: 2.96 million rows.</li>
+        <li>Use <code>transform</code> to compare each row with its own group, like "fare minus the zone average" or "share of the zone total", without merging back.</li>
+        <li>Watch the alignment: a transform computed on a filtered frame leaves NaN in the rows that were filtered out.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"How would you compute the average fare per zone if the data doesn't fit in memory?"</h2><span class="ex-kind">agregação</span></div>
+      <ul>
+        <li>Process it in batches, and keep the sum and the count per zone from each batch. Divide only at the end.</li>
+        <li>Never average the batch averages: with unequal batch sizes it is wrong. In a small test, 41.90 instead of 32.53.</li>
+        <li>This is what Spark does under the hood: a partial aggregation on each node before the shuffle, then a final one.</li>
+        <li>Some statistics don't combine at all, like the exact median. There you use an approximate function, like <code>approx_percentile</code> in Athena.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Próxima aula &mdash; D04: juntar sem perder nem duplicar linhas</div>
+      <p>As zonas até agora são números. Para um relatório, elas precisam do nome e do borough, que estão em outra tabela. A D04 apresenta o <code>merge</code> com duas tabelas pequenas, mostra passo a passo como uma única linha repetida duplica 145 mil corridas, e mede o <code>apply</code> contra as alternativas vetorizadas.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/14</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D03</div>
+          <div class="lh-n">Agregar: groupby, agg e transform</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale03.py<span class="rs">o arquivo que você entrega</span></span></li>
+      </ul>
+      <h3>Dados</h3>
+      <ul>
+        <li><a href="https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf" target="_blank" rel="noopener">Data dictionary, yellow taxi<span class="rs">TLC · códigos de pagamento e a nota sobre gorjetas</span></a></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/groupby.html" target="_blank" rel="noopener">Group by: split-apply-combine<span class="rs">pandas · o guia completo</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/user_guide/groupby.html#named-aggregation" target="_blank" rel="noopener">Named aggregation<span class="rs">pandas · a sintaxe nome=(coluna, função)</span></a></li>
+        <li><a href="https://pandas.pydata.org/docs/reference/api/pandas.core.groupby.DataFrameGroupBy.transform.html" target="_blank" rel="noopener">DataFrameGroupBy.transform<span class="rs">pandas · referência</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polars lazy: o plano antes da execução</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../../assets/course.css">
+</head>
+<body data-lesson="D06" data-base="../.." data-delivery="pending">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">&gt;_</span>
+    <span class="brand-name">Fluxo</span>
+  </div>
+  <div class="course">
+    <div class="course-name">Dados em escala &middot; Trilha extra</div>
+  </div>
+  <div class="topbar-end">
+    <button class="btn btn-ghost btn-sm rail-toggle" id="railToggle" aria-expanded="false">Conteúdo</button>
+    <span class="avatar" title="Caio">CR</span>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage">
+    <div class="reader" id="reader">
+
+<!-- ==================== 01 ==================== -->
+<article class="act" id="a1" data-kind="note" data-title="Apresentação" data-min="3">
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D06 &middot; Atividade 01</span></div>
+  <h1 class="act-title">Apresentação</h1>
+  <div class="act-meta">03 min &middot; pré-requisito: a D05</div>
+  <div class="prose">
+    <p class="lead">Até aqui, toda linha de código rodou na hora em que foi escrita, no pandas e no Polars eager. Nesta aula, o código deixa de executar e passa a descrever. Você monta um plano inteiro, o Polars reescreve esse plano para fazer menos trabalho, e só então executa.</p>
+
+    <p>Esse é o assunto mais importante da trilha, por um motivo que vai além do Polars: é exatamente assim que o Spark funciona. Quem entende um plano lazy no Polars, numa máquina só, chega na fase 2 entendendo o modelo do Spark, que faz o mesmo distribuindo o plano por várias máquinas.</p>
+
+    <h2>Ao final desta aula, você vai conseguir</h2>
+    <ul>
+      <li>explicar a diferença entre transformação e ação, e por que nada roda antes do <code>collect()</code>;</li>
+      <li>ler um plano com <code>explain()</code> e apontar onde estão o <em>projection pushdown</em> e o <em>predicate pushdown</em>;</li>
+      <li>medir quanto o modo lazy economiza de tempo e de memória, e explicar de onde vem a economia;</li>
+      <li>reconhecer o <code>collect()</code> no meio do caminho, que desfaz o ganho;</li>
+      <li>traduzir o que aprendeu para o vocabulário do Spark.</li>
+    </ul>
+
+    <h2>O mapa da aula</h2>
+    <ol>
+      <li>Relembrando e palavras novas (atividades 02 e 03);</li>
+      <li>O plano, nas seis corridas e no arquivo real (04 e 05);</li>
+      <li>Ler o plano otimizado e medir a economia (06 e 07);</li>
+      <li>O <code>collect()</code> no meio e o modo streaming (08 e 09);</li>
+      <li>A ponte para o Spark (10);</li>
+      <li>Armadilhas, limites, exercícios e fechamento (11 a 14).</li>
+    </ol>
+
+    <p><strong>Tempo estimado:</strong> cerca de 1 h 20 min de leitura e 25 min de exercícios. O arquivo de entrega é <code>exercises/data-at-scale/scale06.py</code>.</p>
+  </div>
+</article>
+
+<!-- ==================== 02 ==================== -->
+<article class="act" id="a2" data-kind="lab" data-title="Relembrando a D05" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-lab">Relembrando</span><span class="dot"></span><span>Aula D06 &middot; Atividade 02</span></div>
+  <h1 class="act-title">Relembrando a D05</h1>
+  <div class="act-meta">04 min &middot; responda antes de olhar</div>
+  <div class="prose">
+    <p class="lead">Três perguntas de memória. A primeira é a base desta aula inteira.</p>
+
+    <div class="predict" data-predict="d06-r0">
+      <div class="predict-title">Relembrando</div>
+      <p>1. O que o Python guarda quando você escreve <code>pl.col("fare").mean()</code> fora de qualquer DataFrame?</p>
+      <p>2. Por que um "top 5" depois de <code>group_by</code> sem <code>sort</code> é perigoso no Polars?</p>
+      <p>3. Uma pergunta da D01: por que o <code>columns=</code> economiza tempo num Parquet, e não só memória?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. Um objeto <code>Expr</code>: a descrição da conta. Nenhum número é calculado até a expressão ser usada num contexto.</p>
+        <p>2. Porque a ordem dos grupos muda de uma execução para outra, então o "top 5" muda sem nenhum erro.</p>
+        <p>3. Porque o Parquet guarda cada coluna num bloco separado, e o leitor nem chega a ler do disco os blocos das colunas que você não pediu.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 03 ==================== -->
+<article class="act" id="a3" data-kind="note" data-title="Palavras novas" data-min="5" hidden>
+  <div class="kicker"><span class="tag is-note">Para começar</span><span class="dot"></span><span>Aula D06 &middot; Atividade 03</span></div>
+  <h1 class="act-title">Palavras novas</h1>
+  <div class="act-meta">05 min &middot; leia uma vez, volte quando precisar</div>
+  <div class="prose">
+    <p class="lead">Quase todos estes termos são os mesmos no Spark. Vale a pena aprendê-los com o nome em inglês.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Palavra</th><th>O que é</th><th>Exemplo nesta aula</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Lazy</strong></td><td>O modo em que o código monta um plano em vez de executar.</td><td><code>pl.scan_parquet</code> no lugar de <code>pl.read_parquet</code>.</td></tr>
+          <tr><td><strong><code>LazyFrame</code></strong></td><td>O objeto que guarda o plano. Parece um DataFrame, mas não tem dados.</td><td>O resultado do <code>scan_parquet</code>.</td></tr>
+          <tr><td><strong>Plano</strong></td><td>A lista de passos que produz o resultado, desenhada como uma árvore.</td><td>Ler, filtrar, agrupar.</td></tr>
+          <tr><td><strong>Plano ingênuo e otimizado</strong></td><td>O plano exatamente como você escreveu, e o plano depois que o otimizador o reescreveu.</td><td><code>explain(optimized=False)</code> e <code>explain()</code>.</td></tr>
+          <tr><td><strong>Transformação</strong></td><td>Um passo que recebe um plano e devolve um plano maior. Não toca nos dados.</td><td><code>filter</code>, <code>group_by</code>, <code>join</code>.</td></tr>
+          <tr><td><strong>Ação</strong></td><td>O passo que otimiza e executa o plano inteiro.</td><td><code>collect()</code>.</td></tr>
+          <tr><td><strong>Projection pushdown</strong></td><td>Empurrar a escolha de colunas para dentro da leitura: só as usadas saem do disco.</td><td><code>PROJECT 3/19 COLUMNS</code>.</td></tr>
+          <tr><td><strong>Predicate pushdown</strong></td><td>Empurrar o filtro para dentro da leitura: as linhas que não passam são descartadas enquanto o arquivo é lido.</td><td><code>SELECTION</code> dentro do <code>SCAN</code>.</td></tr>
+          <tr><td><strong>Streaming</strong></td><td>Executar o plano em pedaços, sem precisar de tudo na memória ao mesmo tempo.</td><td><code>collect(engine="streaming")</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 04 ==================== -->
+<article class="act" id="a4" data-kind="video" data-title="O plano, nas seis corridas" data-min="10" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 04</span></div>
+  <h1 class="act-title">O plano, nas seis corridas</h1>
+  <div class="act-meta">10 min</div>
+  <div class="prose">
+    <p class="lead">Antes do arquivo real, a ideia inteira numa tabela que cabe na tela. A pergunta: a tarifa média por zona, só das corridas pagas no cartão.</p>
+
+    <h2>Montar o plano em vez de executar</h2>
+    <p>O <code>.lazy()</code> transforma o DataFrame das seis corridas num <code>LazyFrame</code>. Daí em diante, cada método só acrescenta um passo ao plano. O código pede para ver o plano de dois jeitos: como você escreveu (<code>optimized=False</code>) e como o Polars vai executar.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">query = (
+    trips.lazy()
+    .filter(pl.col("payment_type") == 1)
+    .group_by("pickup_zone")
+    .agg(pl.col("fare").mean().alias("avg_fare"))
+)
+print("naive plan:")
+print(query.explain(optimized=False))
+print()
+print("optimized plan:")
+print(query.explain())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>naive plan:
+AGGREGATE[maintain_order: false]
+  [col("fare").mean().alias("avg_fare")] BY [col("pickup_zone")]
+  FROM
+  FILTER col("payment_type") == 1
+  FROM
+    DF ["trip_id", "pickup_zone", "payment_type", "passengers", ...]; PROJECT */6 COLUMNS
+
+optimized plan:
+AGGREGATE[maintain_order: false]
+  [col("fare").mean().alias("avg_fare")] BY [col("pickup_zone")]
+  FROM
+  simple π 2/2 ["pickup_zone", "fare"]
+    FILTER col("payment_type") == 1
+    FROM
+      DF ["trip_id", "pickup_zone", "payment_type", "passengers", ...]; PROJECT["pickup_zone", "fare", "payment_type"] 3/6 COLUMNS</div>
+</div>
+
+    <h2>Como ler um plano</h2>
+    <p>Um plano se lê <strong>de baixo para cima</strong>, porque os dados sobem: a fonte fica embaixo, e cada passo recebe o que vem do passo de baixo. Lendo o plano ingênuo nessa ordem:</p>
+    <ol>
+      <li><strong><code>DF [...]; PROJECT */6 COLUMNS</code>:</strong> a fonte é o DataFrame em memória, com as 6 colunas (<code>*</code> quer dizer "todas");</li>
+      <li><strong><code>FILTER</code>:</strong> fica só com <code>payment_type == 1</code>;</li>
+      <li><strong><code>AGGREGATE</code>:</strong> a média da tarifa por zona.</li>
+    </ol>
+    <p>É exatamente o que você escreveu, na ordem em que escreveu.</p>
+
+    <h2>O que o otimizador mudou</h2>
+    <p>No plano otimizado, duas coisas novas, as duas sobre colunas:</p>
+    <ul>
+      <li><strong>Embaixo, <code>PROJECT[...] 3/6 COLUMNS</code>:</strong> o otimizador percebeu que a consulta só usa 3 das 6 colunas, <code>pickup_zone</code>, <code>fare</code> e <code>payment_type</code>, e mandou buscar só essas;</li>
+      <li><strong>No meio, <code>simple π 2/2</code>:</strong> depois do filtro, o <code>payment_type</code> não serve para mais nada, então só 2 colunas seguem para a agregação. O π é a letra grega usada para "projeção" na álgebra relacional.</li>
+    </ul>
+    <p>Você não pediu nenhuma das duas coisas. O otimizador viu o plano inteiro e concluiu que o resto era trabalho desnecessário.</p>
+
+    <figure class="figure">
+      <svg viewBox="0 0 720 260" role="img" aria-label="Plano ingênuo e plano otimizado lado a lado; o otimizado lê 3 de 6 colunas e passa só 2 para a agregação">
+        <defs><marker id="ah-d06-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="fig-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="fig-t sm mut" x="20" y="22">plano ingênuo (como você escreveu)</text>
+        <text class="fig-t sm mut" x="380" y="22">plano otimizado (como o Polars executa)</text>
+        <rect class="fig-box" x="20" y="40" width="300" height="34" rx="4"/><text class="fig-t sm" x="32" y="62">AGGREGATE mean(fare) BY pickup_zone</text>
+        <rect class="fig-box" x="20" y="120" width="300" height="34" rx="4"/><text class="fig-t sm" x="32" y="142">FILTER payment_type == 1</text>
+        <rect class="fig-box" x="20" y="200" width="300" height="34" rx="4"/><text class="fig-t sm" x="32" y="222">DF · PROJECT */6: todas as colunas</text>
+        <line class="fig-line" x1="170" y1="198" x2="170" y2="160" marker-end="url(#ah-d06-plan)"/>
+        <line class="fig-line" x1="170" y1="118" x2="170" y2="80" marker-end="url(#ah-d06-plan)"/>
+        <rect class="fig-box" x="380" y="34" width="320" height="30" rx="4"/><text class="fig-t sm" x="392" y="54">AGGREGATE mean(fare) BY pickup_zone</text>
+        <rect class="fig-box-ok" x="380" y="88" width="320" height="30" rx="4"/><text class="fig-t sm" x="392" y="108">π 2/2: só pickup_zone e fare seguem</text>
+        <rect class="fig-box" x="380" y="142" width="320" height="30" rx="4"/><text class="fig-t sm" x="392" y="162">FILTER payment_type == 1</text>
+        <rect class="fig-box-ok" x="380" y="196" width="320" height="30" rx="4"/><text class="fig-t sm" x="392" y="216">DF · PROJECT 3/6: só as colunas usadas</text>
+        <line class="fig-line" x1="540" y1="194" x2="540" y2="178" marker-end="url(#ah-d06-plan)"/>
+        <line class="fig-line" x1="540" y1="140" x2="540" y2="124" marker-end="url(#ah-d06-plan)"/>
+        <line class="fig-line" x1="540" y1="86" x2="540" y2="70" marker-end="url(#ah-d06-plan)"/>
+        <text class="fig-t sm dim" x="20" y="254">os dados sobem: leia de baixo para cima · em verde, o que o otimizador acrescentou</text>
+      </svg>
+      <figcaption>O mesmo pedido, dois planos. O otimizador não mudou o que é calculado, só quanto dado viaja de um passo para o outro. Num DataFrame em memória, o filtro continua sendo um passo separado; no Parquet, na próxima atividade, ele entra na própria leitura.</figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <div class="callout-title">Uma analogia</div>
+      <p>Eager é ir ao mercado a cada item que você lembra: sai, compra o leite, volta; lembra do pão, sai de novo. Lazy é escrever a lista inteira antes de sair. Com a lista completa na mão, dá para reorganizar por corredor e riscar o que você já tem em casa. O otimizador é quem reorganiza a lista.</p>
+      <p><strong>Onde a analogia deixa de valer:</strong> ao reorganizar a sua lista, você poderia mudar de ideia sobre o que comprar. O otimizador nunca muda o resultado; ele só muda o caminho até ele. E ele só reorganiza o que está na lista: um <code>collect()</code> no meio do código é voltar para casa no meio das compras, e a atividade 08 mostra quanto isso custa.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No modo lazy, cada método acrescenta um passo a um plano; o otimizador vê o plano inteiro, corta o trabalho desnecessário sem mudar o resultado, e só então executa.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 05 ==================== -->
+<article class="act" id="a5" data-kind="video" data-title="scan_parquet: o plano do arquivo real" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 05</span></div>
+  <h1 class="act-title"><code>scan_parquet</code>: o plano do arquivo real</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">No arquivo, o ponto de partida muda de nome: <code>read_parquet</code> lê na hora, e <code>scan_parquet</code> só anota que a fonte é aquele arquivo. A pergunta agora é a distância média das corridas em dinheiro, por zona de desembarque.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">cash_trips = (
+    pl.scan_parquet(PATH)
+    .filter(pl.col("payment_type") == 2)
+    .group_by("DOLocationID")
+    .agg(pl.col("trip_distance").mean().alias("avg_distance"))
+)
+print(type(cash_trips).__name__)   # nothing was read yet
+print(cash_trips)                  # printing shows the plan, not data</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>LazyFrame
+naive plan: (run LazyFrame.explain(optimized=True) to see the optimized plan)
+
+AGGREGATE[maintain_order: false]
+  [col("trip_distance").mean().alias("avg_distance")] BY [col("DOLocationID")]
+  FROM
+  FILTER col("payment_type") == 2
+  FROM
+    Parquet SCAN [data/yellow_tripdata_2024-01.parquet]
+    PROJECT */19 COLUMNS
+    ESTIMATED ROWS: 2964624</div>
+</div>
+
+    <p>Duas coisas na saída:</p>
+    <ul>
+      <li><strong><code>LazyFrame</code>:</strong> nenhum byte de dado foi lido até aqui. O <code>scan_parquet</code> só olhou os metadados do arquivo, para saber as colunas e o número de linhas;</li>
+      <li><strong>o <code>print</code> mostrou o plano ingênuo</strong>, de baixo para cima: ler o Parquet com as 19 colunas (<code>PROJECT */19</code>), filtrar e agregar. O próprio Polars avisa, na primeira linha, como ver o plano otimizado.</li>
+    </ul>
+
+    <h2>A ação</h2>
+    <p>Os dados só são lidos quando você pede o resultado:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">result = cash_trips.collect()
+print(type(result).__name__, result.shape)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>DataFrame (259, 2)</div>
+</div>
+
+    <p>Agora sim: um <code>DataFrame</code> de verdade, com 259 zonas de desembarque e a distância média de cada uma. Essa separação entre montar e executar tem nome, e vale guardar, porque é a mesma do Spark:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>o que faz</th><th>exemplos</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Transformação</strong></td><td>recebe um plano, devolve um plano maior, não toca nos dados</td><td><code>filter</code>, <code>group_by</code>, <code>agg</code>, <code>join</code>, <code>with_columns</code></td></tr>
+          <tr><td><strong>Ação</strong></td><td>otimiza o plano inteiro e executa</td><td><code>collect()</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>scan_parquet</code> devolve um plano sem ler dados; transformações aumentam o plano e só a ação, <code>collect()</code>, lê e executa.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 06 ==================== -->
+<article class="act" id="a6" data-kind="lab" data-title="Mão na massa: ler o plano otimizado" data-min="8" hidden>
+  <div class="kicker"><span class="tag is-lab">Mão na massa</span><span class="dot"></span><span>Aula D06 &middot; Atividade 06</span></div>
+  <h1 class="act-title">Ler o plano otimizado</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">O plano ingênuo lê as 19 colunas e filtra depois de ler. A consulta usa três colunas: <code>payment_type</code>, <code>DOLocationID</code> e <code>trip_distance</code>. O que muda no plano otimizado?</p>
+
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">print(cash_trips.explain())</code></pre>
+</div>
+
+    <div class="predict" data-predict="d06-p1">
+      <div class="predict-title">Prever antes de rodar</div>
+      <p>Quantas colunas o scan vai ler? E em que ponto do plano o filtro vai aparecer?</p>
+      <textarea placeholder="número de colunas e onde fica o filtro"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal>Revelar a saída</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <div style="margin-top:18px">
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b></span><button class="copy">Copiar</button></div>
+  <pre><code>AGGREGATE[maintain_order: false]
+  [col("trip_distance").mean().alias("avg_distance")] BY [col("DOLocationID")]
+  FROM
+  simple π 2/2 ["DOLocationID", ... 1 other column]
+    Parquet SCAN [data/yellow_tripdata_2024-01.parquet]
+    PROJECT 3/19 COLUMNS
+    SELECTION: col("payment_type") == 2
+    ESTIMATED ROWS: 2964624</code></pre>
+</div>
+        </div>
+        <p style="margin-top:16px">Duas reescritas, e cada uma tem nome:</p>
+        <ul>
+          <li><strong>Projection pushdown:</strong> <code>PROJECT */19</code> virou <code>PROJECT 3/19</code>. O otimizador descobriu sozinho quais colunas a consulta usa e passou a lista para o leitor do Parquet. É o <code>columns=</code> da D02, sem você escrever;</li>
+          <li><strong>Predicate pushdown:</strong> o nó <code>FILTER</code> sumiu, e o filtro virou <code>SELECTION</code> dentro do <code>SCAN</code>. As linhas que não são em dinheiro são descartadas durante a leitura, antes de ocupar memória.</li>
+        </ul>
+        <p>Quem erra costuma prever "lê 2 colunas", esquecendo que a coluna do filtro também precisa ser lida, ainda que não apareça no resultado. O <code>simple π 2/2</code>, logo acima do scan, é a projeção final, já sem o <code>payment_type</code>.</p>
+      </div>
+    </div>
+
+    <h2>O roteiro para ler qualquer plano</h2>
+    <ol>
+      <li>Ache a fonte, embaixo: é um <code>Parquet SCAN</code> ou um <code>DF</code> em memória?</li>
+      <li>Leia o <code>PROJECT n/total</code>: quantas colunas saem da fonte?</li>
+      <li>Procure o filtro: ele está como <code>SELECTION</code> dentro do scan, ou como um <code>FILTER</code> separado acima? Um filtro sobre uma coluna calculada no próprio plano, como uma % de gorjeta, não tem como entrar na leitura e aparece como <code>FILTER</code>: isso é esperado;</li>
+      <li>Suba passo a passo até o topo, perguntando o que cada passo recebe e o que entrega.</li>
+    </ol>
+    <p>É o mesmo hábito da aula 15 da fase 1, com o <code>EXPLAIN</code> do SQL: ler o plano antes de confiar na consulta.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>No plano otimizado, <code>PROJECT n/19</code> mostra o projection pushdown e <code>SELECTION</code> dentro do <code>SCAN</code> mostra o predicate pushdown; a coluna do filtro também é lida.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 07 ==================== -->
+<article class="act" id="a7" data-kind="video" data-title="Quanto o plano economiza, medido" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 07</span></div>
+  <h1 class="act-title">Quanto o plano economiza, medido</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">Um plano bonito não prova nada; um número, sim. A mesma consulta das corridas em dinheiro, de dois jeitos: eager, lendo o arquivo inteiro e depois filtrando, e lazy.</p>
+
+    <p>Cada linha abaixo é a mediana de cinco execuções, cada execução num processo separado, porque o pico do <code>ru_maxrss</code> nunca desce (D01). A última coluna é o pico logo depois do <code>import polars</code>, antes de qualquer leitura.</p>
+
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— mediana de 5 execuções, um processo por execução, 2 núcleos</span></span><button class="copy">Copiar</button></div>
+  <pre><code>cash_eager      median 0.359s | peak  666 MB | after imports   48 MB
+cash_lazy       median 0.029s | peak   84 MB | after imports   48 MB</code></pre>
+</div>
+
+    <ul>
+      <li><strong>Tempo:</strong> de 0,36 s para 0,03 s, mais de dez vezes menos;</li>
+      <li><strong>Pico:</strong> de 666 MB para 84 MB. Descontando os 48 MB do import, a consulta lazy usou uns 36 MB, contra uns 618 MB da eager.</li>
+    </ul>
+
+    <h2>De onde vem a economia</h2>
+    <p>Do que nunca aconteceu. O modo eager leu as 19 colunas das 2.964.624 corridas, montou a tabela inteira na memória e só então jogou fora as que não eram em dinheiro. O modo lazy leu 3 colunas e descartou as linhas durante a leitura: as corridas em cartão nunca chegaram a existir como tabela.</p>
+
+    <h2>E os row groups?</h2>
+    <p>Na D01, você viu que um Parquet é dividido em <em>row groups</em>, blocos de linhas, e que cada bloco guarda o mínimo e o máximo de cada coluna. Este arquivo tem 3 row groups. Com essas estatísticas, o leitor pode pular um bloco inteiro quando o filtro garante que nenhuma linha dele passa.</p>
+    <p>Aqui isso não acontece: corridas em dinheiro aparecem nos três blocos, então todos são lidos. A economia veio das colunas e das linhas descartadas cedo. Num arquivo ordenado por data, um filtro de data pularia blocos inteiros, e o ganho seria ainda maior. É assim que tabelas particionadas e o Athena economizam: lendo menos arquivos e menos blocos.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O modo lazy economiza ao não fazer trabalho: aqui, 3 de 19 colunas lidas e as linhas descartadas na leitura levaram a consulta de 0,36 s e 666 MB para 0,03 s e 84 MB.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 08 ==================== -->
+<article class="act" id="a8" data-kind="video" data-title="O collect() no meio do caminho" data-min="6" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 08</span></div>
+  <h1 class="act-title">O <code>collect()</code> no meio do caminho</h1>
+  <div class="act-meta">06 min</div>
+  <div class="prose">
+    <p class="lead">O erro mais comum de quem começa com lazy não é de sintaxe. É chamar <code>collect()</code> cedo demais, "só para olhar os dados", e montar o resto em cima do resultado.</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import time
+
+
+def cash_distance(frame: pl.LazyFrame) -&gt; pl.LazyFrame:
+    return (frame.filter(pl.col("payment_type") == 2)
+            .group_by("DOLocationID")
+            .agg(pl.col("trip_distance").mean().alias("avg_distance")))
+
+
+start = time.perf_counter()
+everything = pl.scan_parquet(PATH).collect()          # "just to look at the data"
+late = cash_distance(everything.lazy()).collect()
+print(f"collect in the middle: {time.perf_counter() - start:.3f}s")
+
+start = time.perf_counter()
+one_plan = cash_distance(pl.scan_parquet(PATH)).collect()
+print(f"one plan             : {time.perf_counter() - start:.3f}s")
+print()
+print(cash_distance(everything.lazy()).explain())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>collect in the middle: 0.274s
+one plan             : 0.022s
+
+AGGREGATE[maintain_order: false]
+  [col("trip_distance").mean().alias("avg_distance")] BY [col("DOLocationID")]
+  FROM
+  simple π 2/2 ["DOLocationID", ... 1 other column]
+    FILTER col("payment_type") == 2
+    FROM
+      DF ["VendorID", "tpep_pickup_datetime", "tpep_dropoff_datetime", "passenger_count", ...]; PROJECT["DOLocationID", "trip_distance", "payment_type"] 3/19 COLUMNS</div>
+</div>
+
+    <p>O resultado final é o mesmo nos dois casos. O tempo, não: 0,27 s contra 0,02 s. E o plano da segunda metade mostra por quê:</p>
+    <ul>
+      <li>a fonte deixou de ser um <code>Parquet SCAN</code> e virou um <code>DF</code>, uma tabela em memória, com as 19 colunas já lidas;</li>
+      <li>o <code>PROJECT 3/19</code> continua lá, mas agora escolhe colunas de algo que já foi lido por inteiro;</li>
+      <li>o filtro voltou a ser um <code>FILTER</code> separado. Não existe mais leitura para ele entrar.</li>
+    </ul>
+    <p>O otimizador só enxerga o que vem depois do último <code>collect()</code>. Tudo o que veio antes já foi executado do jeito mais caro. É o equivalente lazy do <code>list()</code> acidental que a fase 1 ensinou a evitar: materializar sem querer, porque duas partes do código não se encaixaram.</p>
+
+    <div class="callout tip">
+      <div class="callout-title">Para olhar os dados sem quebrar o plano</div>
+      <p>Use <code>lf.head(5).collect()</code> numa variável separada, só para inspecionar, e continue montando o plano a partir do <code>LazyFrame</code> original. O <code>head</code> entra no plano, e o Polars lê só o necessário para mostrar cinco linhas.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Um <code>collect()</code> no meio do pipeline executa tudo o que veio antes sem otimização e corta o plano em dois; deixe um único <code>collect()</code> no fim.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 09 ==================== -->
+<article class="act" id="a9" data-kind="note" data-title="Streaming: quando nem o meio do caminho cabe" data-min="4" hidden>
+  <div class="kicker"><span class="tag is-note">Para saber mais</span><span class="dot"></span><span>Aula D06 &middot; Atividade 09</span></div>
+  <h1 class="act-title">Streaming: quando nem o meio do caminho cabe</h1>
+  <div class="act-meta">04 min</div>
+  <div class="prose">
+    <p class="lead">O modo lazy lê menos, mas o motor padrão ainda monta na memória o que sobrou depois dos filtros. Se nem isso cabe, existe outro motor.</p>
+
+    <p>Com <code>collect(engine="streaming")</code>, o Polars executa o mesmo plano em pedaços: lê um lote de linhas, passa pelos filtros e pela agregação parcial, e descarta o lote antes de ler o próximo. É a ideia da D03, de somar e contar em lotes, sem você escrever o laço.</p>
+    <p>Neste arquivo, os dois motores empatam: no pipeline do exercício S6.3, 0,08 s e uns 160 MB de pico nos dois. O mês inteiro cabe com folga na memória, então não há o que economizar. O streaming faz diferença quando o arquivo, ou o que sobra dele depois dos filtros, não cabe na RAM.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Nem tudo cabe em lotes</div>
+      <p>Somas, contagens e filtros funcionam bem em pedaços. Uma ordenação global, um <code>join</code> entre duas tabelas grandes ou uma mediana exata precisam de mais coordenação, como a D03 mostrou. O motor de streaming resolve vários desses casos, mas ele não muda a natureza da conta.</p>
+    </div>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p><code>collect(engine="streaming")</code> executa o mesmo plano em lotes; neste arquivo empata com o motor padrão, e faz diferença quando os dados não cabem na memória.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 10 ==================== -->
+<article class="act" id="a10" data-kind="video" data-title="A ponte para o Spark" data-min="7" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 10</span></div>
+  <h1 class="act-title">A ponte para o Spark</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">O modo lazy do Polars é a melhor porta de entrada para o Spark, porque o modelo mental é o mesmo. O que muda é que o Spark distribui o plano entre várias máquinas, e isso cria custos que numa máquina só não existem.</p>
+
+    <h2>O vocabulário, lado a lado</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Polars lazy</th><th>PySpark</th><th>o que é</th></tr></thead>
+        <tbody>
+          <tr><td><code>pl.scan_parquet(path)</code></td><td><code>spark.read.parquet(path)</code></td><td>o começo do plano; só os metadados são lidos</td></tr>
+          <tr><td><code>filter</code>, <code>group_by</code>, <code>join</code></td><td><code>filter</code>, <code>groupBy</code>, <code>join</code></td><td>transformações: aumentam o plano</td></tr>
+          <tr><td><code>collect()</code></td><td><code>collect()</code>, <code>count()</code>, <code>show()</code>, <code>write</code></td><td>ações: otimizam e executam</td></tr>
+          <tr><td><code>explain()</code></td><td><code>df.explain()</code></td><td>o plano, para conferir antes de rodar</td></tr>
+          <tr><td><code>SELECTION</code> dentro do scan</td><td><code>PushedFilters</code> no <code>FileScan parquet</code></td><td>predicate pushdown</td></tr>
+          <tr><td><code>PROJECT 3/19</code></td><td><code>ReadSchema</code> só com as colunas usadas</td><td>projection pushdown</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>O que o Spark acrescenta</h2>
+    <h3>Shuffle</h3>
+    <p>No Polars, o <code>group_by</code> roda numa máquina só, e todas as linhas de uma zona estão na mesma memória. No Spark, as linhas de uma mesma zona podem estar em máquinas diferentes, e o <code>groupBy</code> e o <code>join</code> precisam redistribuí-las pela rede até que cada chave fique numa máquina só. Esse transporte é o shuffle da D03, aparece como <code>Exchange</code> no plano do Spark, e é a parte cara de quase todo job.</p>
+    <p>A defesa é a mesma da D03: agregar antes de mover. O Spark calcula somas e contagens parciais em cada máquina, e só esses resultados pequenos viajam.</p>
+
+    <h3>Broadcast join</h3>
+    <p>A tabela de zonas tem 265 linhas. Num join com os 3 milhões de corridas, o Spark pode mandar uma cópia da tabela pequena para cada máquina, e a tabela grande não precisa sair do lugar. É o <em>broadcast join</em> da D04, e evita o shuffle das corridas.</p>
+
+    <h3>O mesmo pushdown, cobrado em dinheiro</h3>
+    <p>O Athena cobra pelos bytes que a consulta lê. Ler só as colunas usadas e pular arquivos e blocos com filtros, em Parquet e em tabelas particionadas, é a mesma ideia desta aula, com o valor aparecendo na fatura.</p>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>Transformação, ação, plano e pushdown são os mesmos no Spark; o que ele acrescenta é o shuffle entre máquinas, que você reduz agregando antes de mover e usando broadcast para tabelas pequenas.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 11 ==================== -->
+<article class="act" id="a11" data-kind="note" data-title="Armadilhas: os bugs que não levantam exceção" data-min="8" hidden>
+  <div class="kicker"><span class="tag is-note">Armadilhas</span><span class="dot"></span><span>Aula D06 &middot; Atividade 11</span></div>
+  <h1 class="act-title">Os bugs que não levantam exceção</h1>
+  <div class="act-meta">08 min</div>
+  <div class="prose">
+    <p class="lead">O modo lazy não muda os resultados, mas um filtro escrito do mesmo jeito pode dar resultados diferentes no pandas e no Polars. É o último bug de migração da trilha, e talvez o mais traiçoeiro. Depois dele, um caso que não muda o resultado, só o custo.</p>
+
+    <h2>O mesmo filtro, dois números</h2>
+    <p>"Corridas com passageiros diferente de zero", nas duas bibliotecas:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">in_pandas = pd.read_parquet(PATH, columns=["passenger_count"])
+in_polars = pl.read_parquet(PATH, columns=["passenger_count"])
+
+print("rows                :", len(in_pandas))
+print("pandas, != 0 keeps  :", int((in_pandas["passenger_count"] != 0).sum()))
+print("polars, != 0 keeps  :", in_polars.filter(pl.col("passenger_count") != 0).height)
+print("polars, null rows   :", in_polars["passenger_count"].null_count())</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>rows                : 2964624
+pandas, != 0 keeps  : 2933159
+polars, != 0 keeps  : 2792997
+polars, null rows   : 140162</div>
+</div>
+
+    <p>A diferença entre 2.933.159 e 2.792.997 é exatamente 140.162: as corridas com <code>passenger_count</code> nulo.</p>
+    <ul>
+      <li><strong>No pandas</strong>, o nulo virou <code>NaN</code>, e <code>NaN != 0</code> é verdadeiro. As corridas sem informação passam no filtro;</li>
+      <li><strong>No Polars</strong>, o nulo é nulo, e "nulo é diferente de zero?" não tem resposta: o resultado é nulo, e o filtro só mantém as linhas em que a condição é verdadeira. As corridas sem informação saem.</li>
+    </ul>
+    <p>O Polars segue a mesma regra do SQL: no <code>WHERE passenger_count &lt;&gt; 0</code>, as linhas com nulo também saem. Nenhum dos dois levanta erro, e o número muda 140 mil linhas. Se o nulo deve entrar, diga isso no filtro: <code>(pl.col("passenger_count") != 0) | pl.col("passenger_count").is_null()</code>.</p>
+
+    <h2>A função que o otimizador não enxerga</h2>
+    <p>O segundo caso não muda o resultado, só o custo, e por isso passa despercebido. A mesma consulta, com e sem uma função Python no meio do plano:</p>
+
+<div class="code has-out">
+  <div class="code-head"><span class="code-file"><b>python</b></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">plain = (pl.scan_parquet(PATH)
+         .filter(pl.col("payment_type") == 2)
+         .group_by("DOLocationID").agg(pl.col("trip_distance").mean()))
+
+with_python = (pl.scan_parquet(PATH)
+               .map_batches(lambda batch: batch)      # any Python function in the middle
+               .filter(pl.col("payment_type") == 2)
+               .group_by("DOLocationID").agg(pl.col("trip_distance").mean()))
+
+for label, query in [("plain      ", plain), ("with Python", with_python)]:
+    lines = [line.strip() for line in query.explain().splitlines()
+             if any(word in line for word in ("PROJECT", "SELECTION", "FILTER", "OPAQUE"))]
+    print(label, lines)</code></pre>
+  <div class="out"><span class="out-label">Saída real</span>plain       ['PROJECT 3/19 COLUMNS', 'SELECTION: col("payment_type") == 2']
+with Python ['FILTER col("payment_type") == 2', 'OPAQUE_PYTHON', 'PROJECT */19 COLUMNS']</div>
+</div>
+
+    <p>Sem a função, o plano lê 3 colunas e filtra dentro da leitura. Com ela, aparece um passo <code>OPAQUE_PYTHON</code>, "opaco" porque o otimizador não sabe o que a função faz com as colunas. Sem saber, ele não pode cortar nada antes dela: a leitura volta a <code>PROJECT */19</code>, e o filtro fica num <code>FILTER</code> separado. Funções Python no meio do plano são às vezes necessárias; quando forem, coloque-as o mais tarde possível, depois dos filtros e da seleção de colunas.</p>
+
+    <h2>O checklist completo</h2>
+    <div class="traps">
+      <div class="trap">
+        <h3>Filtro com nulo</h3>
+        <p>Uma comparação com nulo dá nulo, e o filtro descarta a linha. O pandas, com <code>NaN</code>, a mantém. Decida explicitamente o que fazer com os nulos em todo filtro de coluna que tem nulos.</p>
+      </div>
+      <div class="trap">
+        <h3><code>collect()</code> no meio do caminho</h3>
+        <p>O resultado fica certo e o custo volta a ser o do eager (atividade 08). Procure no <code>explain()</code> uma fonte <code>DF</code> onde deveria haver um <code>Parquet SCAN</code>.</p>
+      </div>
+      <div class="trap">
+        <h3>Uma função Python no meio do plano</h3>
+        <p>O otimizador não enxerga dentro de uma função sua, como a do <code>map_batches</code> acima, e não empurra nada através dela: o plano volta a ler as 19 colunas. Só o <code>explain()</code> mostra. Leia o plano de todo job novo.</p>
+      </div>
+      <div class="trap">
+        <h3>Ordem dos grupos e contagem sem sinal</h3>
+        <p>As armadilhas da D05 continuam valendo no modo lazy: <code>sort</code> antes de <code>head</code>, e <code>pl.len()</code> convertido para <code>Int64</code> antes de subtrair.</p>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 12 ==================== -->
+<article class="act" id="a12" data-kind="video" data-title="Quando isso NÃO ajuda" data-min="5" hidden>
+  <div class="kicker"><span class="tag">Conteúdo</span><span class="dot"></span><span>Aula D06 &middot; Atividade 12</span></div>
+  <h1 class="act-title">Quando isso NÃO ajuda</h1>
+  <div class="act-meta">05 min</div>
+  <div class="prose">
+    <p class="lead">O modo lazy ganha quando o otimizador tem o que cortar. Quando não tem, ele é só o Polars eager com um passo a mais.</p>
+    <ul>
+      <li><strong>Operações que precisam de todos os dados.</strong> Uma ordenação global, um <code>join</code> entre duas tabelas grandes ou um <code>unique</code> só terminam depois de ver a última linha. O pushdown ainda corta colunas, mas não há filtro para empurrar para dentro do arquivo;</li>
+      <li><strong>A consulta usa tudo.</strong> Se o resultado precisa de todas as colunas e de todas as linhas, não há o que cortar;</li>
+      <li><strong>Dado pequeno.</strong> Com as 265 linhas da tabela de zonas, qualquer ferramenta responde em microssegundos. Ali, a pergunta certa é qual código a equipe consegue manter;</li>
+      <li><strong>A fonte não é um arquivo colunar.</strong> Num CSV, o pushdown de colunas não pula bytes do disco, pelo mesmo motivo do <code>usecols=</code> da D02;</li>
+      <li><strong>O dado já está num banco ou num data lake.</strong> Se a pergunta é um <code>GROUP BY</code> sobre milhões de linhas no S3, o Athena leva o processamento até o dado, em vez de trazer o dado até o seu Python.</li>
+    </ul>
+
+    <div class="takeaway">
+      <div class="takeaway-title">Em uma frase</div>
+      <p>O lazy só economiza quando há colunas, linhas ou blocos para não ler; com operações globais, dados pequenos ou CSV, o ganho some.</p>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 13 ==================== -->
+<article class="act" id="a13" data-kind="lab" data-title="Hora da prática: S6.1 a S6.3 e entrega" data-min="25" hidden>
+  <div class="kicker"><span class="tag is-lab">Hora da prática</span><span class="dot"></span><span>Aula D06 &middot; Atividade 13</span></div>
+  <h1 class="act-title">Exercícios S6.1 a S6.3 e entrega</h1>
+  <div class="act-meta">25 min &middot; arquivo <code>exercises/data-at-scale/scale06.py</code></div>
+  <div class="prose">
+    <p class="lead">O último bloco da trilha junta tudo: um pipeline lazy com agregação e join, o custo do <code>collect()</code> no lugar errado, e a comparação medida entre pandas, Polars eager e Polars lazy.</p>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S6.1</span><h2>O pipeline inteiro, em modo lazy</h2><span class="ex-kind">modificar</span></div>
+      <p>Parta da consulta da atividade 05. Monte, a partir do <code>scan_parquet</code>, um pipeline que filtra <code>fare_amount &gt; 0</code>, agrega por <code>PULocationID</code> (<code>trips</code>, <code>avg_fare</code>, <code>total_tip</code>), faz o join com as zonas (<code>null_values="N/A"</code>, <code>validate="m:1"</code>), ordena por <code>trips</code> e pega as cinco primeiras. Imprima o <code>explain()</code> antes do <code>collect()</code>.</p>
+      <p>Antes de rodar, preveja num comentário: (a) quantas colunas o scan vai ler; (b) o JFK continua em primeiro depois do filtro?</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— explain() e collect() da solução de referência</span></span><button class="copy">Copiar</button></div>
+  <pre><code>SORT BY [slice: (0, 5), dynamic_pred: 8755c3e8-9105-41bc-9e43-5a01162bb849, descending: [true]] [col("trips")]
+  LEFT JOIN:
+  BUILD SIDE: PreferRight
+  LEFT PLAN ON: [col("PULocationID").cast(Int64)]
+    FILTER col("trips").dynamic_predicate()
+    FROM
+      AGGREGATE[maintain_order: false]
+        [len().alias("trips"), col("fare_amount").mean().alias("avg_fare"), col("tip_amount").sum().alias("total_tip")] BY [col("PULocationID")]
+        FROM
+        Parquet SCAN [data/yellow_tripdata_2024-01.parquet]
+        PROJECT 3/19 COLUMNS
+        SELECTION: col("fare_amount") &gt; 0.0
+        ESTIMATED ROWS: 2964624
+  RIGHT PLAN ON: [col("LocationID").cast(Int64)]
+    DF ["LocationID", "Borough", "Zone"]; PROJECT */3 COLUMNS
+  END LEFT JOIN
+
+shape: (5, 6)
+┌──────────────┬────────┬───────────┬───────────┬───────────┬───────────────────────┐
+│ PULocationID ┆ trips  ┆ avg_fare  ┆ total_tip ┆ Borough   ┆ Zone                  │
+│ ---          ┆ ---    ┆ ---       ┆ ---       ┆ ---       ┆ ---                   │
+│ i32          ┆ u32    ┆ f64       ┆ f64       ┆ str       ┆ str                   │
+╞══════════════╪════════╪═══════════╪═══════════╪═══════════╪═══════════════════════╡
+│ 161          ┆ 141723 ┆ 15.584468 ┆ 441447.15 ┆ Manhattan ┆ Midtown Center        │
+│ 237          ┆ 141250 ┆ 12.424532 ┆ 369420.74 ┆ Manhattan ┆ Upper East Side South │
+│ 132          ┆ 141111 ┆ 62.498305 ┆ 1.2865e6  ┆ Queens    ┆ JFK Airport           │
+│ 236          ┆ 135317 ┆ 12.917663 ┆ 360538.77 ┆ Manhattan ┆ Upper East Side North │
+│ 162          ┆ 105451 ┆ 15.13875  ┆ 322246.12 ┆ Manhattan ┆ Midtown East          │
+└──────────────┴────────┴───────────┴───────────┴───────────┴───────────────────────┘</code></pre>
+</div>
+          <p>(a) Três colunas: <code>PULocationID</code>, <code>fare_amount</code> e <code>tip_amount</code>, com o filtro dentro do scan. O otimizador fez mais uma coisa que você não pediu: transformou "ordenar e pegar 5" num top-k, o <code>slice: (0, 5)</code> no <code>SORT</code>, que não precisa ordenar as 260 zonas inteiras. O identificador depois de <code>dynamic_pred</code> muda a cada execução.</p>
+          <p>(b) Não. O JFK cai para terceiro: 4.129 das suas 145.240 corridas tinham tarifa zero ou negativa, mais que nas zonas de Manhattan. No mês todo, o filtro tira 38.341 corridas e sobram 2.926.283. Um "top zonas" muda de líder conforme o tratamento dos estornos, e isso precisa estar escrito na definição da métrica.</p>
+          <p>Onde escorregam: chamar <code>collect()</code> logo depois do <code>scan_parquet</code> "para ver os dados" e montar o resto em eager, que é o S6.2.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S6.2</span><h2>O preço do <code>collect()</code> cedo demais</h2><span class="ex-kind">fazer, com roteiro</span></div>
+      <p>Meça o custo do erro da atividade 08 no pipeline do S6.1.</p>
+      <p>O roteiro, como comentários para você preencher:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— só o roteiro, sem o código</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python"># 1. move the S6.1 pipeline into a function that receives a LazyFrame
+# 2. version A: pl.scan_parquet(PATH).collect().lazy(), then the function, then collect()
+# 3. version B: pl.scan_parquet(PATH), then the function, then collect()
+# 4. time each version three times with perf_counter and keep the best
+# 5. print both explain() outputs and say which line shows the difference</code></pre>
+</div>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— melhor de 3 e a fonte de cada plano</span></span><button class="copy">Copiar</button></div>
+  <pre><code>early collect: best of 3 0.171s
+one plan     : best of 3 0.048s
+early collect plan reads from: ['DF ["VendorID", "tpep_pickup_datetime", "tpep_dropoff_datetime", "passenger_count", ...]; PROJECT["PULocationID", "fare_amount", "tip_amount"] 3/19 COLUMNS', 'DF ["LocationID", "Borough", "Zone"]; PROJECT */3 COLUMNS']
+one plan reads from          : ['Parquet SCAN [data/yellow_tripdata_2024-01.parquet]', 'PROJECT 3/19 COLUMNS', 'SELECTION: col("fare_amount") &gt; 0.0', 'DF ["LocationID", "Borough", "Zone"]; PROJECT */3 COLUMNS']</code></pre>
+</div>
+          <p>A versão com <code>collect()</code> cedo levou uns 3,5 vezes o tempo da versão com um plano só. A diferença aparece na fonte do plano: na versão A, um <code>DF</code> em memória com as 19 colunas, de onde o <code>PROJECT 3/19</code> escolhe colunas que já foram lidas; na versão B, o <code>Parquet SCAN</code> com <code>PROJECT 3/19</code> e o filtro em <code>SELECTION</code>.</p>
+          <p>Onde escorregam: medir uma vez só, com a primeira execução pagando o aquecimento; e olhar só o <code>PROJECT 3/19</code>, que aparece nos dois planos. O que muda é de onde as colunas vêm.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">S6.3</span><h2>pandas, Polars eager e Polars lazy, medidos</h2><span class="ex-kind">fazer sozinho</span></div>
+      <p>Faça o <code>scale06.py</code> aceitar um modo na linha de comando (<code>pandas</code>, <code>polars_eager</code>, <code>polars_lazy</code>) e rodar o pipeline do S6.1 naquele modo. No pandas e no eager, leia só as três colunas. Imprima o tempo do pipeline e o pico do processo. Rode cada modo três vezes, um processo por execução, e monte uma tabela com a mediana.</p>
+      <p>Antes de rodar, preveja num comentário a ordem dos três em tempo e em memória. Depois, por escrito, as <strong>três diferenças entre pandas e Polars</strong> que você explicaria numa entrevista, cada uma com um número seu.</p>
+      <details class="solution">
+        <summary>Opinião do instrutor</summary>
+        <div class="sol-body">
+          <div class="code">
+  <div class="code-head"><span class="code-file"><b>saída real</b> <span style="color:var(--ink-3)">— mediana de 5 execuções, um processo por execução, 2 núcleos</span></span><button class="copy">Copiar</button></div>
+  <pre><code>pipe_pandas     median 0.221s | peak  430 MB | after imports  103 MB
+pipe_eager      median 0.154s | peak  278 MB | after imports   48 MB
+pipe_lazy       median 0.081s | peak  161 MB | after imports   48 MB
+pipe_streaming  median 0.084s | peak  165 MB | after imports   48 MB</code></pre>
+</div>
+          <p>Parte do pico é só o import: 103 MB para pandas com pyarrow e 48 MB para o Polars. Mesmo descontando isso, o lazy usou uns 113 MB acima do import, contra uns 327 MB do pandas, porque as 38.341 corridas filtradas nunca chegaram a existir na memória. O streaming empatou com o lazy, como a atividade 09 adiantou.</p>
+          <p>Três diferenças, como ponto de partida para as suas:</p>
+          <ol>
+            <li><strong>Execução:</strong> o pandas executa cada linha na hora. O Polars lazy monta um plano, empurra colunas e filtros para dentro da leitura e só então executa. Aqui, pouco mais de um terço do tempo do pandas.</li>
+            <li><strong>Paralelismo:</strong> o pandas usa um núcleo na maior parte das operações. O Polars, escrito em Rust, divide o trabalho entre todos. Mesmo no eager, sem otimizador, foi mais rápido que o pandas com 2 núcleos.</li>
+            <li><strong>Modelo de dados:</strong> o Polars não tem índice, guarda nulo sem trocar o tipo e trabalha direto no Arrow, sem conversão na leitura. O pandas tem índice e um ecossistema muito maior de bibliotecas que o esperam.</li>
+          </ol>
+          <p>Onde escorregam: rodar os três modos no mesmo processo, com o pico do segundo herdando o do primeiro; ler as 19 colunas no pandas e comparar com o lazy, o que mede outra coisa; e concluir "o Polars é 3 vezes mais rápido" sem dizer o tamanho do dado e o número de núcleos.</p>
+        </div>
+      </details>
+    </div>
+
+    <hr>
+
+    <h2>Como entregar</h2>
+    <p>Faça commit do <code>scale06.py</code> com as saídas em comentário embaixo de cada exercício, as previsões escritas antes, a tabela do S6.3 com as suas medianas e as três diferenças escritas.</p>
+
+    <div class="callout warn">
+      <div class="callout-title">Checklist antes de entregar</div>
+      <ul>
+        <li>O S6.1 imprime o <code>explain()</code>, e ele mostra o filtro dentro do scan?</li>
+        <li>Existe um único <code>collect()</code> por pipeline, no fim?</li>
+        <li>Cada medição do S6.3 rodou num processo próprio, e a tabela diz quantos núcleos a sua máquina tem?</li>
+        <li>Todo filtro em coluna com nulos diz o que fazer com eles?</li>
+      </ul>
+    </div>
+  </div>
+</article>
+
+<!-- ==================== 14 ==================== -->
+<article class="act" id="a14" data-kind="recap" data-title="Fechamento da trilha" data-min="7" hidden>
+  <div class="kicker"><span class="tag is-lab">Fechamento</span><span class="dot"></span><span>Aula D06 &middot; Atividade 14</span></div>
+  <h1 class="act-title">Fechamento da trilha</h1>
+  <div class="act-meta">07 min</div>
+  <div class="prose">
+    <p class="lead">O ganho desta aula veio de não fazer trabalho que o resultado não pede. Essa ideia vale para qualquer motor de dados, do Polars ao Spark e ao Athena, e é com ela que a trilha termina.</p>
+
+    <h2>A aula em cinco frases</h2>
+    <ol>
+      <li>No modo lazy, transformações montam um plano e só a ação, <code>collect()</code>, executa.</li>
+      <li>O otimizador empurra colunas (<code>PROJECT n/19</code>) e filtros (<code>SELECTION</code>) para dentro da leitura, sem mudar o resultado.</li>
+      <li>Aqui, isso levou uma consulta de 0,36 s e 666 MB para 0,03 s e 84 MB.</li>
+      <li>Um <code>collect()</code> no meio do caminho desfaz o ganho; leia o <code>explain()</code> para conferir.</li>
+      <li>Plano, ação e pushdown são os mesmos no Spark, que acrescenta o shuffle entre máquinas.</li>
+    </ol>
+
+    <h2>A trilha em seis linhas</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>aula</th><th>a ideia que fica</th></tr></thead>
+        <tbody>
+          <tr><td>D01</td><td>no disco o Parquet comprime; na memória, cada valor custa o tamanho do seu tipo</td></tr>
+          <tr><td>D02</td><td>leia só as colunas usadas e dê a cada coluna o menor tipo seguro</td></tr>
+          <tr><td>D03</td><td><code>size</code> conta linhas, <code>agg</code> resume, <code>transform</code> compara cada linha com o grupo</td></tr>
+          <tr><td>D04</td><td>todo merge leva <code>how</code>, <code>validate</code> e um <code>assert</code> de contagem</td></tr>
+          <tr><td>D05</td><td>expressões descrevem, contextos executam; numa migração, compare nulos coluna por coluna</td></tr>
+          <tr><td>D06</td><td>monte o plano, leia o <code>explain()</code>, e deixe o otimizador não fazer o trabalho desnecessário</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Teste-se</h2>
+    <div class="predict" data-predict="d06-r1">
+      <div class="predict-title">Teste-se</div>
+      <p>1. Você escreveu <code>pl.scan_parquet(path).filter(...).group_by(...).agg(...)</code> e nada aconteceu. Por quê?</p>
+      <p>2. No <code>explain()</code>, o filtro aparece como <code>FILTER</code> acima de um <code>DF</code>. O que isso indica?</p>
+      <p>3. Por que a coluna do filtro aparece no <code>PROJECT</code> mesmo quando não está no resultado?</p>
+      <p>4. Como o Spark evita mover a tabela grande num join com uma tabela de 265 linhas?</p>
+      <textarea placeholder="suas respostas"></textarea>
+      <div class="predict-actions">
+        <button class="btn btn-primary btn-sm" data-reveal data-revealed-label="Respostas reveladas">Ver as respostas</button>
+        <span class="hint">Sua resposta fica salva neste navegador.</span>
+      </div>
+      <div class="reveal" hidden>
+        <p style="margin-top:16px">1. Porque só foram transformações: o plano foi montado, mas nenhuma ação, como <code>collect()</code>, pediu a execução.</p>
+        <p>2. Que os dados já estavam em memória quando o plano começou: provavelmente houve um <code>collect()</code> antes, e a leitura não foi otimizada.</p>
+        <p>3. Porque o leitor precisa dos valores dela para decidir quais linhas descartar.</p>
+        <p>4. Com um broadcast join: uma cópia da tabela pequena vai para cada máquina, e a grande não precisa de shuffle.</p>
+      </div>
+    </div>
+
+    <h2>Se perguntarem na entrevista</h2>
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q1</span><h2>"What is lazy evaluation, and why does it help?"</h2><span class="ex-kind">lazy</span></div>
+      <ul>
+        <li>Transformations build a plan, and nothing runs until an action: <code>collect</code> in Polars, <code>count</code>, <code>show</code> or <code>write</code> in Spark.</li>
+        <li>Seeing the whole plan lets the optimizer cut work: projection pushdown read 3 of 19 columns, and predicate pushdown dropped rows during the read.</li>
+        <li>Give the number: one query went from 0.36 seconds and 666 MB of peak memory to 0.03 seconds and 84 MB.</li>
+        <li>It doesn't help with operations that need all the data, like a global sort, or when you call <code>collect</code> in the middle of the pipeline.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q2</span><h2>"How do you check that a filter is pushed down to the scan?"</h2><span class="ex-kind">planos</span></div>
+      <ul>
+        <li>Read the plan before running: <code>explain()</code> in Polars, <code>df.explain()</code> in Spark.</li>
+        <li>In Polars, the filter shows up as <code>SELECTION</code> inside the Parquet scan instead of a separate <code>FILTER</code> node. In Spark, it shows up under <code>PushedFilters</code> in the <code>FileScan</code>.</li>
+        <li>It matters for cost: Athena charges per byte scanned, so columns read and blocks skipped are money.</li>
+      </ul>
+    </div>
+
+    <div class="ex">
+      <div class="ex-head"><span class="ex-id">Q3</span><h2>"The same filter returns different counts in pandas and Polars. Why?"</h2><span class="ex-kind">nulos</span></div>
+      <ul>
+        <li>Null handling. In pandas, a missing integer becomes NaN, and <code>NaN != 0</code> is true, so the row stays.</li>
+        <li>In Polars, as in SQL, a comparison with null is null, and the filter drops the row.</li>
+        <li>Give the number: "passengers different from zero" kept 140,162 more trips in pandas.</li>
+        <li>The fix is to make the intent explicit in the filter, with <code>is_null()</code>, and to compare null counts when migrating.</li>
+      </ul>
+    </div>
+
+    <div class="callout next">
+      <div class="callout-title">Depois desta trilha</div>
+      <p>Os próximos passos naturais são o SQL no estilo do Athena, com partições e bytes lidos medidos, e o Spark da fase 2. Nos dois, as perguntas desta trilha voltam iguais: quantas colunas são lidas, onde o filtro entra, quantas linhas sobram e o que acontece com os nulos.</p>
+    </div>
+  </div>
+</article>
+
+    </div><!-- /reader -->
+
+    <div class="footnav">
+      <button class="btn btn-ghost" id="prevBtn">&larr; Anterior</button>
+      <label class="donebox"><input type="checkbox" id="doneChk"> Marcar como concluída</label>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" id="nextBtn">Avançar &rarr;</button>
+    </div>
+  </main>
+
+  <aside class="rail" id="rail">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-panel="pConteudo">Conteúdo</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="pRecursos">Recursos</button>
+    </div>
+
+    <div class="tabpanel" id="pConteudo" role="tabpanel">
+      <div class="lesson-head">
+        <div class="ring">
+          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+            <circle class="track" cx="26" cy="26" r="22" fill="none" stroke-width="3"></circle>
+            <circle class="fill" id="ringFill" cx="26" cy="26" r="22" fill="none" stroke-width="3"
+                    stroke-dasharray="0 138.2"></circle>
+          </svg>
+          <span id="ringTxt">0/14</span>
+        </div>
+        <div class="lh-t">
+          <div class="lh-k">Aula D06</div>
+          <div class="lh-n">Polars lazy: o plano antes da execução</div>
+        </div>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </div>
+
+    <div class="tabpanel res" id="pRecursos" role="tabpanel" hidden>
+      <h3>Desta aula</h3>
+      <ul>
+        <li><span class="res-static">exercises/data-at-scale/scale06.py<span class="rs">o arquivo que você entrega</span></span></li>
+      </ul>
+      <h3>Documentação</h3>
+      <ul>
+        <li><a href="https://docs.pola.rs/user-guide/lazy/using/" target="_blank" rel="noopener">Usage of the lazy API<span class="rs">Polars · scan, collect e explain</span></a></li>
+        <li><a href="https://docs.pola.rs/user-guide/lazy/optimizations/" target="_blank" rel="noopener">Optimizations<span class="rs">Polars · a lista do que o otimizador faz</span></a></li>
+        <li><a href="https://docs.pola.rs/user-guide/lazy/query-plan/" target="_blank" rel="noopener">Query plan<span class="rs">Polars · como ler o explain()</span></a></li>
+        <li><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html" target="_blank" rel="noopener">Spark SQL performance tuning<span class="rs">Spark · broadcast join e o resto da fase 2</span></a></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="../../assets/course-data.js"></script>
+<script src="../../assets/course.js"></script>
+</body>
+</html>

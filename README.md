@@ -7,7 +7,7 @@ My personal exercises
 Python, advanced SQL and the software-engineering practices around them. A
 separate track, **Redes** (lessons R01 to R03), covers IPv4, IPv6 and DNS from
 the point of view of network inventory data. A second one, **Dados em escala**
-(lessons D01 and D02), works through one month of NYC taxi trips with pandas
+(lessons D01 to D06), works through one month of NYC taxi trips with pandas
 and Polars, on the way to SQL on a data lake and Spark. The
 lesson prose is in Portuguese; everything else — file names, folders, code
 comments and this README — is in English.
@@ -51,9 +51,13 @@ docs/
 │   │   ├── r01-ipv4-cidr-e-sub-redes.html
 │   │   ├── r02-ipv6-e-ip-como-dado.html
 │   │   └── r03-dns-e-zonas-reversas.html
-│   └── data-at-scale/        # Dados em escala track, D01 and D02
-│       ├── d01-pandas-em-arquivo-grande.html
-│       └── d02-o-mesmo-em-polars.html
+│   └── data-at-scale/        # Dados em escala track, D01 to D06
+│       ├── d01-do-disco-para-a-memoria.html
+│       ├── d02-ler-menos-e-escolher-tipos.html
+│       ├── d03-agregar.html
+│       ├── d04-juntar-sem-perder-linhas.html
+│       ├── d05-polars-expressoes-e-join.html
+│       └── d06-polars-lazy.html
 └── reviews/                  # one page per graded delivery
     └── 04-revisao.html
 ```
@@ -80,7 +84,7 @@ A lesson page repeats two of them on `<body>` — `data-lesson` and
 
 A lesson with no `track` field belongs to phase 1; the Redes lessons carry
 `track: "redes"` and ids `R01` to `R03`, and the Dados em escala lessons carry
-`track: "escala"` and ids `D01` and `D02`. `tracks` in the manifest names each
+`track: "escala"` and ids `D01` to `D06`. `tracks` in the manifest names each
 track. The sidebar tree and the previous/next links only show lessons from the
 current page's track, so finishing lesson 17 never lands in R01 and the other
 way round. The index shows phase 1 progress in the hero and each extra track as
@@ -112,7 +116,34 @@ Opt-in: it runs only on pages that contain a `#trace` element. Such a page may
 define its own walkthrough in a `<script type="application/json">` inside that
 element, holding `lines` (the source lines) and `steps` (`l` = index into
 `lines`, plus the state to show). Without that config the stepper falls back to
-the lesson 01 walkthrough.
+the lesson 01 walkthrough. The state values keep line breaks (`white-space:
+pre-line`), so a step can list several outputs separated by `\n`, as lesson 04
+and D04 do. A page has at most one stepper.
+
+### Components for teaching slowly
+
+The shared stylesheet has a few components built for lessons that introduce a
+concept from scratch. They exist because the first versions of D01 and D02 were
+too dense to follow, and the rewrite leaned on them:
+
+- `.figure` holds an inline `<svg>` diagram and a `<figcaption>`. Inside the
+  SVG, use the `fig-*` classes (`fig-box`, `fig-box-hl`, `fig-box-ok`,
+  `fig-box-warn`, `fig-box-bad`, `fig-t` with `sm`/`mut`/`dim`/`acc`/`bad`,
+  `fig-line`, `fig-head`) instead of inline colours, so diagrams follow the
+  theme. The SVG has a minimum width and scrolls sideways on a phone.
+- `.takeaway` with a `.takeaway-title` is the "Em uma frase" box that closes a
+  concept: one sentence the reader should be able to repeat.
+- `.predict` is also used for retrieval questions ("Relembrando" at the start
+  of a lesson, "Pare e confira" after a concept, "Teste-se" at the end). Its
+  reveal button accepts `data-revealed-label`, the text the button shows once
+  the answer is open (the default is "Saída revelada").
+
+A lesson in this style opens with a glossary activity, explains each concept on
+a toy table small enough to check by hand before touching the real file, marks
+analogies with where they stop working, and writes common mistakes as "Parece
+que / Na verdade / Por quê". Exercises climb from modifying shown code, to
+writing from a commented outline, to writing alone; the solutions stay inside
+`<details class="solution">` and show outputs and reasoning, not full code.
 
 ### Running it locally
 
