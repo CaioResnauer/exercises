@@ -750,7 +750,23 @@ python scale01.py cols    # reads only 5 columns</code></pre>
 
     <div class="ex">
       <div class="ex-head"><span class="ex-id">S1.1</span><h2>Bytes por linha, coluna a coluna</h2><span class="ex-kind">modificar</span></div>
-      <p>Comece pelo código da tabela coluna por coluna da atividade 06. Modifique-o para:</p>
+      <p>Comece pelo código da tabela coluna por coluna da atividade 06. Lá ele só aparece depois de você clicar em "Revelar a saída", por isso está repetido aqui:</p>
+<div class="code">
+  <div class="code-head"><span class="code-file"><b>python</b> <span style="color:var(--ink-3)">— ponto de partida, da atividade 06</span></span><button class="copy">Copiar</button></div>
+  <pre><code class="language-python">import pandas as pd
+
+PATH = "data/yellow_tripdata_2024-01.parquet"
+
+trips = pd.read_parquet(PATH)
+
+per_column = pd.DataFrame({
+    "dtype": trips.dtypes.astype(str),
+    "mb": trips.memory_usage(deep=True, index=False) / 1e6,
+})
+print(per_column.round(1).to_string())
+print("total:", round(per_column["mb"].sum(), 1), "MB")</code></pre>
+</div>
+      <p>Modifique-o para:</p>
       <ol>
         <li>acrescentar uma coluna <code>bytes_per_row</code>: os bytes da coluna divididos pelo número de linhas do DataFrame;</li>
         <li>mostrar só as colunas com mais de 8 bytes por linha.</li>
